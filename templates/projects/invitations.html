@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Invitaciones{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Invitaciones a proyectos</h1>
+{% for m in pending %}
+<div class="card-nx p-3 mb-3 d-flex flex-wrap gap-3 align-items-center">
+  <div class="flex-grow-1"><div class="fw-semibold"><a href="{% url 'projects:detail' m.project.pk %}">{{ m.project.title }}</a></div>
+    <div class="small text-secondary">{{ m.project.owner.display_name }} te invita como <b>{{ m.get_role_display }}</b>{% if m.responsibilities %} — {{ m.responsibilities }}{% endif %}</div>
+    <div class="small text-secondary">Al aceptar, tu nombre, foto y rol se mostrarán públicamente en el proyecto.</div></div>
+  <form method="post" class="d-flex gap-2">{% csrf_token %}<input type="hidden" name="membership" value="{{ m.pk }}">
+    <button name="action" value="accept" class="btn btn-success btn-sm">Aceptar</button>
+    <button name="action" value="reject" class="btn btn-outline-secondary btn-sm">Rechazar</button></form>
+</div>
+{% empty %}<div class="card-nx empty"><i class="bi bi-envelope-open"></i>No tienes invitaciones pendientes.</div>{% endfor %}
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% load nexo_tags %}
+{% block title %}Mis proyectos{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">Mis proyectos</h1>
+  <div class="d-flex gap-2"><a href="{% url 'projects:invitations' %}" class="btn btn-outline-primary"><i class="bi bi-people"></i> Invitaciones{% if pending_invites %} <span class="badge bg-danger">{{ pending_invites }}</span>{% endif %}</a>
+    <a href="{% url 'projects:create' %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Nuevo</a></div>
+</div>
+<div class="card-nx p-0 overflow-hidden"><div class="table-responsive"><table class="table align-middle mb-0">
+  <thead class="table-light small"><tr><th>Proyecto</th><th>Estado</th><th class="text-center">Vistas</th><th class="text-center">Guardado</th><th class="text-center">Comentarios</th><th></th></tr></thead>
+  <tbody>
+  {% for p in projects %}<tr>
+    <td><a href="{% url 'projects:detail' p.pk %}" class="fw-semibold">{{ p.title }}</a><div class="small text-secondary">{{ p.category }}{% if not p.is_published %} · <span class="text-warning">Borrador</span>{% endif %}{% if p.owner != user %} · Colaborador{% endif %}</div></td>
+    <td><span class="status-pill {{ p.status|status_class }}">{{ p.get_status_display }}</span></td>
+    <td class="text-center">{{ p.n_views }}</td><td class="text-center">{{ p.n_saves }}</td><td class="text-center">{{ p.n_comments }}</td>
+    <td class="text-end text-nowrap">{% if p.owner == user %}<a href="{% url 'projects:edit' p.pk %}" class="btn btn-sm btn-light"><i class="bi bi-pencil"></i></a>
+      <a href="{% url 'projects:team' p.pk %}" class="btn btn-sm btn-light"><i class="bi bi-people"></i></a>{% endif %}
+      <a href="{% url 'projects:stages' p.pk %}" class="btn btn-sm btn-light"><i class="bi bi-signpost-split"></i></a></td>
+  </tr>
+  {% empty %}<tr><td colspan="6"><div class="empty"><i class="bi bi-folder-plus"></i>Aún no tienes proyectos. <a href="{% url 'projects:create' %}">Publica el primero</a>.</div></td></tr>{% endfor %}
+  </tbody></table></div></div>
+{% endblock %}

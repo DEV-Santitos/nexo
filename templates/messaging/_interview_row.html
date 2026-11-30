@@ -1,0 +1,6 @@
+<a href="{% url 'messaging:conversation' i.conversation_id %}" class="card-nx p-3 mb-2 d-flex flex-wrap gap-3 align-items-center text-reset text-decoration-none">
+  <div class="text-center" style="min-width:64px"><div class="fw-bold fs-4 lh-1">{{ i.scheduled_at|date:"d" }}</div><div class="small text-secondary">{{ i.scheduled_at|date:"M Y" }}</div></div>
+  <div class="flex-grow-1"><div class="fw-semibold">{% if user.is_company %}{{ i.conversation.student.display_name }}{% else %}{{ i.conversation.company.display_name }}{% endif %}</div>
+    <div class="small text-secondary">{{ i.scheduled_at|date:"H:i" }} · {{ i.get_mode_display }} · {{ i.duration_minutes }} min</div></div>
+  <span class="badge {% if i.status == 'accepted' %}bg-success{% elif i.status == 'pending' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">{{ i.get_status_display }}</span>
+</a>

@@ -1,0 +1,3 @@
+{% if p.graduated %}<span class="badge rounded-pill badge-grad"><i class="bi bi-mortarboard-fill"></i> Egresado</span>
+{% elif p.is_verified %}<span class="badge rounded-pill badge-verified"><i class="bi bi-patch-check-fill"></i> Estudiante Verificado</span>
+{% else %}<span class="badge rounded-pill badge-unverified">Sin verificar</span>{% endif %}

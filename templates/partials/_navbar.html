@@ -1,0 +1,66 @@
+{% with url=request.resolver_match.url_name ns=request.resolver_match.namespace %}
+<nav class="navbar navbar-expand-lg navbar-nexo sticky-top">
+  <div class="container">
+    <a class="navbar-brand brand" href="{% url 'core:home' %}">nexo<span>.</span></a>
+    <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-label="Menú">
+      <span class="navbar-toggler-icon"></span></button>
+    <div class="collapse navbar-collapse" id="nav">
+      {% if user.is_authenticated %}
+      <ul class="navbar-nav me-auto gap-lg-1 mt-2 mt-lg-0">
+        <li class="nav-item"><a class="nav-link {% if url == 'dashboard' %}active{% endif %}" href="{% url 'core:dashboard' %}"><i class="bi bi-house"></i> Inicio</a></li>
+        <li class="nav-item"><a class="nav-link {% if ns == 'projects' and url == 'feed' %}active{% endif %}" href="{% url 'projects:feed' %}"><i class="bi bi-grid"></i> Explorar</a></li>
+        <li class="nav-item"><a class="nav-link {% if ns == 'challenges' %}active{% endif %}" href="{% url 'challenges:board' %}"><i class="bi bi-trophy"></i> Retos</a></li>
+        {% if user.is_student %}
+        <li class="nav-item"><a class="nav-link {% if url == 'mine' and ns == 'projects' %}active{% endif %}" href="{% url 'projects:mine' %}"><i class="bi bi-folder2"></i> Mis proyectos
+          {% if pending_invites %}<span class="badge bg-danger rounded-pill">{{ pending_invites }}</span>{% endif %}</a></li>
+        {% elif user.is_company %}
+        <li class="nav-item"><a class="nav-link {% if url == 'saved' %}active{% endif %}" href="{% url 'projects:saved' %}"><i class="bi bi-bookmark"></i> Guardados</a></li>
+        {% endif %}
+        {% if user.is_staff %}
+        <li class="nav-item"><a class="nav-link {% if url == 'admin_panel' %}active{% endif %}" href="{% url 'core:admin_panel' %}"><i class="bi bi-speedometer2"></i> Panel</a></li>
+        {% endif %}
+      </ul>
+      <ul class="navbar-nav align-items-lg-center gap-lg-1">
+        {% if user.is_company %}
+          {% if is_premium %}<li class="nav-item me-2"><span class="badge badge-pro rounded-pill"><i class="bi bi-stars"></i> Pro</span></li>
+          {% else %}<li class="nav-item me-2"><a href="{% url 'subscriptions:plans' %}" class="btn btn-pro btn-sm"><i class="bi bi-stars"></i> Hazte Pro</a></li>{% endif %}
+        {% endif %}
+        <li class="nav-item"><a class="nav-link nav-icon" href="{% url 'messaging:inbox' %}" title="Mensajes"><i class="bi bi-chat-dots fs-5"></i>
+          {% if unread_messages %}<span class="nav-dot">{{ unread_messages }}</span>{% endif %}<span class="d-lg-none ms-1">Mensajes</span></a></li>
+        <li class="nav-item"><a class="nav-link nav-icon" href="{% url 'notifications:index' %}" title="Notificaciones"><i class="bi bi-bell fs-5"></i>
+          {% if unread_notifications %}<span class="nav-dot">{{ unread_notifications }}</span>{% endif %}<span class="d-lg-none ms-1">Notificaciones</span></a></li>
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle d-flex align-items-center gap-2" href="#" data-bs-toggle="dropdown">
+            {% include "partials/_user_avatar.html" with u=user size="avatar-sm" %}
+            <span class="d-lg-none d-xl-inline small">{{ user.display_name|truncatechars:20 }}</span></a>
+          <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+            <li class="dropdown-header small">{{ user.email }}</li>
+            {% if user.is_student %}
+              <li><a class="dropdown-item" href="{% url 'accounts:student_public' user.student_profile.pk %}"><i class="bi bi-person"></i> Mi portafolio</a></li>
+              <li><a class="dropdown-item" href="{% url 'challenges:my_applications' %}"><i class="bi bi-send"></i> Mis postulaciones</a></li>
+              <li><a class="dropdown-item" href="{% url 'projects:invitations' %}"><i class="bi bi-people"></i> Invitaciones</a></li>
+            {% elif user.is_company %}
+              <li><a class="dropdown-item" href="{% url 'accounts:company_public' user.company_profile.pk %}"><i class="bi bi-building"></i> Perfil de empresa</a></li>
+              <li><a class="dropdown-item" href="{% url 'challenges:mine' %}"><i class="bi bi-trophy"></i> Mis retos</a></li>
+              <li><a class="dropdown-item" href="{% url 'subscriptions:mine' %}"><i class="bi bi-credit-card"></i> Mi suscripción</a></li>
+              <li><a class="dropdown-item" href="{% url 'accounts:company_verification' %}"><i class="bi bi-patch-check"></i> Verificar empresa</a></li>
+            {% endif %}
+            <li><a class="dropdown-item" href="{% url 'messaging:interviews' %}"><i class="bi bi-calendar-event"></i> Entrevistas</a></li>
+            {% if user.is_student or user.is_company %}<li><a class="dropdown-item" href="{% url 'accounts:profile_edit' %}"><i class="bi bi-gear"></i> Editar perfil</a></li>{% endif %}
+            {% if user.is_staff %}<li><a class="dropdown-item" href="{% url 'admin:index' %}"><i class="bi bi-tools"></i> Django admin</a></li>{% endif %}
+            <li><hr class="dropdown-divider"></li>
+            <li><form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}
+              <button class="dropdown-item text-danger"><i class="bi bi-box-arrow-right"></i> Cerrar sesión</button></form></li>
+          </ul>
+        </li>
+      </ul>
+      {% else %}
+      <ul class="navbar-nav ms-auto align-items-lg-center gap-2 mt-2 mt-lg-0">
+        <li class="nav-item"><a class="nav-link" href="{% url 'accounts:company_login' %}">Soy empresa</a></li>
+        <li class="nav-item"><a class="btn btn-primary btn-sm px-3" href="{% url 'accounts:choose_login' %}">Entrar</a></li>
+      </ul>
+      {% endif %}
+    </div>
+  </div>
+</nav>
+{% endwith %}

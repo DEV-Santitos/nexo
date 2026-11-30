@@ -1,0 +1,56 @@
+{% extends "base.html" %}{% load nexo_tags humanize %}
+{% block title %}Panel de administración{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+  <h1 class="h3 mb-0"><i class="bi bi-speedometer2 text-primary"></i> Panel de administración</h1>
+  <div class="d-flex gap-2"><a href="{% url 'core:activity' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-journal-text"></i> Bitácora</a>
+    <a href="{% url 'admin:index' %}" class="btn btn-primary btn-sm"><i class="bi bi-tools"></i> Django admin</a></div>
+</div>
+<div class="row g-3 mb-4">
+  {% with s=stats %}
+  <div class="col-6 col-md-3"><div class="card-nx p-3"><div class="stat-num">{{ s.students }}</div><div class="small text-secondary">Estudiantes</div></div></div>
+  <div class="col-6 col-md-3"><div class="card-nx p-3"><div class="stat-num">{{ s.companies }}</div><div class="small text-secondary">Empresas ({{ s.verified_companies }} verificadas)</div></div></div>
+  <div class="col-6 col-md-3"><div class="card-nx p-3"><div class="stat-num">{{ s.projects }}</div><div class="small text-secondary">Proyectos ({{ s.published }} publicados)</div></div></div>
+  <div class="col-6 col-md-3"><div class="card-nx p-3"><div class="stat-num">{{ s.challenges_open }}</div><div class="small text-secondary">Retos abiertos de {{ s.challenges }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="card-nx p-3"><div class="stat-num">{{ s.applications }}</div><div class="small text-secondary">Postulaciones</div></div></div>
+  <div class="col-6 col-md-3"><div class="card-nx p-3"><div class="stat-num">{{ s.active_subs }}</div><div class="small text-secondary">Suscripciones Pro vigentes</div></div></div>
+  <div class="col-6 col-md-3"><div class="card-nx p-3"><div class="stat-num">${{ s.revenue|floatformat:0|intcomma }}</div><div class="small text-secondary">Ingresos (simulados, MXN)</div></div></div>
+  <div class="col-6 col-md-3"><div class="card-nx p-3"><div class="stat-num">{{ s.views }}</div><div class="small text-secondary">Vistas de empresas · {{ s.conversations }} chats</div></div></div>
+  {% endwith %}
+</div>
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="card-nx p-3 mb-4"><div class="section-title mb-3">Verificaciones de empresa pendientes</div>
+      {% for c in pending %}
+      <div class="border rounded-3 p-3 mb-2">
+        <div class="d-flex justify-content-between"><b>{{ c.name }}</b><span class="small text-secondary">{{ c.user.email }}</span></div>
+        <div class="small">RFC: <code>{{ c.rfc }}</code>{% if c.website %} · <a href="{{ c.website }}" target="_blank" rel="noopener">{{ c.website }}</a>{% endif %}
+          {% if c.tax_document %} · <a href="{{ c.tax_document.url }}" target="_blank">Constancia (PDF)</a>{% endif %}</div>
+        <form method="post" action="{% url 'core:review_company' c.pk %}" class="d-flex gap-2 mt-2">{% csrf_token %}
+          <input name="note" class="form-control form-control-sm" placeholder="Nota (opcional)">
+          <button name="action" value="approve" class="btn btn-success btn-sm">Aprobar</button>
+          <button name="action" value="reject" class="btn btn-outline-danger btn-sm">Rechazar</button>
+        </form>
+      </div>
+      {% empty %}<div class="small text-secondary">No hay solicitudes pendientes.</div>{% endfor %}
+    </div>
+    <div class="card-nx p-3"><div class="section-title mb-3">Proyectos por categoría</div>
+      {% for c in by_category %}<div class="small d-flex justify-content-between"><span>{{ c.name }}</span><b>{{ c.n }}</b></div>
+        <div class="bar mb-2"><span style="width: {{ c.n|percent:max_cat }}%"></span></div>
+      {% empty %}<div class="small text-secondary">Sin datos.</div>{% endfor %}
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="row g-3 mb-4">
+      <div class="col-md-6"><div class="card-nx p-3 h-100"><div class="section-title mb-2">Estudiantes por universidad</div>
+        {% for i in by_institution %}<div class="small d-flex justify-content-between py-1 border-bottom"><span>{{ i }}</span><b>{{ i.n }}</b></div>{% endfor %}</div></div>
+      <div class="col-md-6"><div class="card-nx p-3 h-100"><div class="section-title mb-2">Proyectos por estado</div>
+        {% for r in by_status %}<div class="small d-flex justify-content-between py-1 border-bottom"><span>{{ r.label }}</span><b>{{ r.n }}</b></div>{% endfor %}</div></div>
+    </div>
+    <div class="card-nx p-3"><div class="d-flex justify-content-between"><div class="section-title mb-2">Actividad reciente</div><a class="small" href="{% url 'core:activity' %}">Ver todo</a></div>
+      {% for a in activity %}<div class="small py-1 border-bottom d-flex gap-2"><span class="text-secondary text-nowrap">{{ a.created_at|date:"d/m H:i" }}</span>
+        <span class="text-truncate"><b>{{ a.action }}</b> · {{ a.user|default:"anónimo" }} {% if a.detail %}· {{ a.detail }}{% endif %}</span></div>{% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

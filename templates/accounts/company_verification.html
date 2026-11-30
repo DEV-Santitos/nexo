@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Verificar empresa{% endblock %}
+{% block content %}
+<div class="auth-card" style="max-width:560px"><div class="card-nx p-4 p-md-5">
+  <h1 class="h4">Verificación de empresa</h1>
+  <p class="small text-secondary">Obtén la insignia <b>Empresa Verificada</b> para generar confianza con los estudiantes. Un administrador revisará tus datos. Los negocios sin RFC pueden seguir usando nexo. con la insignia «Sin verificar».</p>
+  <div class="mb-3">Estado actual: {% include "partials/_company_badge.html" with c=profile %}
+    {% if profile.verification_status == 'pending' %}<span class="badge bg-warning text-dark">En revisión</span>{% endif %}
+    {% if profile.verification_status == 'rejected' %}<div class="alert alert-danger small mt-2 mb-0">Rechazada. {{ profile.verification_note }}</div>{% endif %}</div>
+  {% if profile.is_verified %}<div class="alert alert-success mb-0">Tu empresa ya está verificada. 🎉</div>
+  {% else %}
+  <form method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}{% include "partials/_form.html" %}
+    <button class="btn btn-primary w-100">Enviar solicitud</button></form>
+  {% endif %}
+</div></div>
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Editar perfil{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-lg-8">
+  <div class="card-nx p-4 p-md-5">
+    <h1 class="h4 mb-1">{% if user.is_student %}Perfil académico{% else %}Perfil de empresa{% endif %}</h1>
+    {% if user.is_student %}
+      <p class="small text-secondary">Correo verificado: <b>{{ user.email }}</b> · {{ profile.institution.name }}</p>
+    {% else %}
+      <p class="small text-secondary">Cuenta: <b>{{ user.email }}</b></p>
+    {% endif %}
+    <form method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}
+      <div class="row">
+      {% for field in form %}
+        <div class="{% if field.name in 'bio description skills headline photo logo' %}col-12{% else %}col-md-6{% endif %}">{% include "partials/_field.html" %}</div>
+      {% endfor %}
+      </div>
+      <button class="btn btn-primary px-4">Guardar</button>
+      <a href="{% url 'core:dashboard' %}" class="btn btn-link">Cancelar</a>
+    </form>
+  </div>
+</div></div>
+{% endblock %}

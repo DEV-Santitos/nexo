@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Registro de empresa{% endblock %}
+{% block content %}
+<div class="auth-card" style="max-width:520px">
+  <div class="card-nx p-4 p-md-5">
+    <h1 class="h4 mb-1">Crea tu cuenta de empresa</h1>
+    <p class="small text-secondary mb-4">Explora proyectos gratis y publica tu primer reto sin costo.</p>
+    <form method="post" novalidate>{% csrf_token %}
+      {% include "partials/_form.html" %}
+      <button class="btn btn-primary w-100 btn-lg">Crear cuenta</button>
+    </form>
+    <p class="text-center small mt-3 mb-0">¿Ya tienes cuenta? <a href="{% url 'accounts:company_login' %}">Inicia sesión</a></p>
+  </div>
+</div>
+{% endblock %}

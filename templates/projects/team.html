@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Equipo · {{ project.title }}{% endblock %}
+{% block content %}
+<a href="{% url 'projects:detail' project.pk %}" class="small"><i class="bi bi-arrow-left"></i> Volver al proyecto</a>
+<h1 class="h3 mt-2 mb-3">Equipo de «{{ project.title }}»</h1>
+<div class="row g-4">
+  <div class="col-lg-5"><div class="card-nx p-4">
+    <div class="section-title mb-3">Invitar integrante</div>
+    <form method="post" novalidate>{% csrf_token %}{% include "partials/_form.html" %}<button class="btn btn-primary w-100">Enviar invitación</button></form>
+    <div class="small text-secondary mt-3"><i class="bi bi-shield-check"></i> Cada integrante debe aceptar la invitación antes de que su nombre y foto aparezcan en el proyecto (consentimiento de publicación).</div>
+  </div></div>
+  <div class="col-lg-7"><div class="card-nx p-0 overflow-hidden"><table class="table align-middle mb-0">
+    <thead class="table-light small"><tr><th>Integrante</th><th>Rol</th><th>Estado</th><th></th></tr></thead><tbody>
+    {% for m in members %}<tr>
+      <td><div class="d-flex align-items-center gap-2">{% include "partials/_user_avatar.html" with u=m.student size="avatar-sm" %}<div class="small lh-sm"><b>{{ m.student.display_name }}</b><div class="text-secondary">{{ m.student.email }}</div></div></div></td>
+      <td class="small">{{ m.get_role_display }}{% if m.responsibilities %}<div class="text-secondary">{{ m.responsibilities }}</div>{% endif %}</td>
+      <td><span class="badge {% if m.status == 'accepted' %}bg-success{% elif m.status == 'pending' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">{{ m.get_status_display }}</span></td>
+      <td class="text-end">{% if m.student != project.owner %}<form method="post">{% csrf_token %}<button name="remove" value="{{ m.pk }}" class="btn btn-sm btn-outline-danger" data-confirm="¿Quitar a esta persona del equipo?"><i class="bi bi-x-lg"></i></button></form>{% else %}<span class="small text-secondary">Autor</span>{% endif %}</td>
+    </tr>{% endfor %}
+    </tbody></table></div></div>
+</div>
+{% endblock %}

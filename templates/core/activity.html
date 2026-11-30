@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Bitácora{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3"><i class="bi bi-journal-text text-primary"></i> Bitácora de actividad</h1>
+<div class="card-nx p-0 overflow-hidden"><div class="table-responsive"><table class="table table-sm table-hover mb-0 small">
+  <thead class="table-light"><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Detalle</th><th>IP</th></tr></thead>
+  <tbody>{% for a in logs %}<tr><td class="text-nowrap">{{ a.created_at|date:"d/m/Y H:i:s" }}</td><td>{{ a.user|default:"—" }}</td><td><code>{{ a.action }}</code></td><td>{{ a.detail }}</td><td>{{ a.ip|default:"" }}</td></tr>
+  {% empty %}<tr><td colspan="5" class="text-center text-secondary py-4">Sin registros.</td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

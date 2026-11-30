@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ profile.full_name|default:"Estudiante" }}{% endblock %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-4">
+    <div class="card-nx p-4 text-center sidebar-sticky">
+      {% include "partials/_user_avatar.html" with u=profile.user size="avatar-lg mx-auto" %}
+      <h1 class="h4 mt-3 mb-1">{{ profile.full_name|default:"Estudiante" }}</h1>
+      <div class="text-secondary small mb-2">{{ profile.headline }}</div>
+      {% include "partials/_student_badge.html" with p=profile %}
+      <ul class="list-unstyled small text-start mt-4 mb-3">
+        <li class="mb-2"><i class="bi bi-bank text-primary"></i> {{ profile.institution.name }}</li>
+        {% if profile.career %}<li class="mb-2"><i class="bi bi-book text-primary"></i> {{ profile.career }}</li>{% endif %}
+        {% if profile.term %}<li class="mb-2"><i class="bi bi-calendar3 text-primary"></i> {{ profile.term }}° {{ profile.get_term_type_display|lower }}</li>{% endif %}
+        {% if profile.github_url %}<li class="mb-2"><i class="bi bi-github"></i> <a href="{{ profile.github_url }}" target="_blank" rel="noopener">GitHub</a></li>{% endif %}
+        {% if profile.linkedin_url %}<li class="mb-2"><i class="bi bi-linkedin"></i> <a href="{{ profile.linkedin_url }}" target="_blank" rel="noopener">LinkedIn</a></li>{% endif %}
+      </ul>
+      {% if profile.skills_list %}<div class="text-start"><div class="section-title mb-2">Habilidades</div>{% for s in profile.skills_list %}<span class="tag">{{ s }}</span>{% endfor %}</div>{% endif %}
+      <div class="small text-secondary mt-3"><i class="bi bi-lock"></i> Correo y teléfono privados</div>
+      {% if user == profile.user %}
+        <a href="{% url 'accounts:profile_edit' %}" class="btn btn-outline-primary w-100 mt-3">Editar perfil</a>
+      {% elif user.is_company %}
+        {% if can_contact %}<a href="{% url 'messaging:start' profile.user.pk %}" class="btn btn-primary w-100 mt-3"><i class="bi bi-chat-dots"></i> Contactar</a>
+        {% else %}<a href="{% url 'subscriptions:plans' %}" class="btn btn-pro w-100 mt-3"><i class="bi bi-lock"></i> Contactar (Pro)</a>{% endif %}
+      {% endif %}
+    </div>
+  </div>
+  <div class="col-lg-8">
+    {% if profile.bio %}<div class="card-nx p-4 mb-4"><div class="section-title mb-2">Acerca de</div><p class="mb-0" style="white-space:pre-line">{{ profile.bio }}</p></div>{% endif %}
+    <div class="section-title mb-2">Portafolio · {{ projects|length }} proyecto{{ projects|length|pluralize }}</div>
+    <div class="row g-3">
+      {% for p in projects %}<div class="col-md-6">
+        {% include "partials/_project_card.html" %}
+        {% if p.my_role %}<div class="small text-secondary mt-1 ps-1">Rol: <b>{{ p.my_role.get_role_display }}</b>{% if not p.is_published %} · <span class="text-warning">Borrador</span>{% endif %}</div>{% endif %}
+      </div>
+      {% empty %}<div class="col-12"><div class="card-nx empty"><i class="bi bi-folder2-open"></i>Sin proyectos publicados todavía.</div></div>{% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

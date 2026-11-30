@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Mis postulaciones{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Mis postulaciones</h1>
+{% for a in apps %}
+<div class="card-nx p-3 mb-3 d-flex flex-wrap gap-3 align-items-center">
+  <div class="flex-grow-1"><a href="{% url 'challenges:detail' a.challenge.pk %}" class="fw-semibold">{{ a.challenge.title }}</a>
+    <div class="small text-secondary">{{ a.challenge.company.display_name }} · {{ a.challenge.get_modality_display }} · enviada {{ a.created_at|date:"d/m/Y" }}{% if a.student != user %} · te incluyó {{ a.student.display_name }}{% endif %}</div>
+    {% if a.company_note %}<div class="small mt-1"><i class="bi bi-chat-quote"></i> “{{ a.company_note }}”</div>{% endif %}</div>
+  <span class="badge {% if a.status == 'accepted' %}bg-success{% elif a.status == 'rejected' %}bg-secondary{% else %}bg-warning text-dark{% endif %} fs-6">{{ a.get_status_display }}</span>
+</div>
+{% empty %}<div class="card-nx empty"><i class="bi bi-send"></i>Aún no te postulas. <a href="{% url 'challenges:board' %}">Explora los retos</a>.</div>{% endfor %}
+{% endblock %}

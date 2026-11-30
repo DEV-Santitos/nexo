@@ -1,0 +1,30 @@
+{% load nexo_tags %}
+<div class="card-nx hoverable h-100 d-flex flex-column">
+  <a href="{% url 'projects:detail' p.pk %}" class="text-decoration-none">
+    {% if p.cover_image %}<img src="{{ p.cover_image.url }}" class="project-cover" alt="{{ p.title }}">
+    {% else %}<div class="project-cover placeholder-cover"><i class="bi {{ p.category.icon }}"></i></div>{% endif %}
+  </a>
+  <div class="p-3 d-flex flex-column flex-grow-1">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <span class="small text-secondary"><i class="bi {{ p.category.icon }}"></i> {{ p.category }}</span>
+      <span class="status-pill {{ p.status|status_class }}">{{ p.get_status_display }}</span>
+    </div>
+    <h3 class="h6 mb-1"><a href="{% url 'projects:detail' p.pk %}" class="text-reset text-decoration-none stretched-link-not">{{ p.title }}</a></h3>
+    <p class="small text-secondary clamp-3 mb-2">{{ p.summary }}</p>
+    <div class="mb-2">{% for t in p.technologies_list|slice:":4" %}<span class="tag">{{ t }}</span>{% endfor %}</div>
+    <div class="mt-auto d-flex align-items-center gap-2 pt-2 border-top">
+      {% include "partials/_user_avatar.html" with u=p.owner size="avatar-sm" %}
+      <div class="small lh-sm flex-grow-1 text-truncate">
+        <div class="fw-semibold text-truncate">{{ p.owner.display_name }} {% if p.owner.student_profile.is_verified %}<i class="bi bi-patch-check-fill text-success" title="Estudiante Verificado"></i>{% endif %}</div>
+        <div class="text-secondary text-truncate">{{ p.owner.student_profile.institution }}{% if p.owner.student_profile.career %} · {{ p.owner.student_profile.career }}{% endif %}</div>
+      </div>
+      {% if user.is_company %}
+      <form method="post" action="{% url 'projects:toggle_save' p.pk %}">{% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button class="btn btn-sm {% if p.pk in saved_ids %}btn-primary{% else %}btn-outline-secondary{% endif %}" title="Guardar para después">
+          <i class="bi {% if p.pk in saved_ids %}bi-bookmark-fill{% else %}bi-bookmark{% endif %}"></i></button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</div>

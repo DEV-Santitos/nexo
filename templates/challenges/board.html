@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Retos empresariales{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div><h1 class="h3 mb-0">Tablón de retos</h1><div class="small text-secondary">Problemas reales de empresas para resolver como Integradora, estadía, prácticas o empleo.</div></div>
+  {% if user.is_company %}<a href="{% url 'challenges:create' %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Publicar reto</a>{% endif %}
+  {% if user.is_student %}<a href="{% url 'challenges:my_applications' %}" class="btn btn-outline-primary"><i class="bi bi-send"></i> Mis postulaciones</a>{% endif %}
+</div>
+<form method="get" class="card-nx p-3 mb-4"><div class="row g-2 align-items-end">
+  <div class="col-md-6">{{ form.q }}</div><div class="col-md-3">{{ form.modality }}</div>
+  <div class="col-md-3 d-flex gap-2"><button class="btn btn-primary flex-grow-1">Buscar</button>
+    <a href="?{% if not show_closed %}cerrados=1{% endif %}" class="btn btn-light" title="Mostrar/ocultar cerrados"><i class="bi {% if show_closed %}bi-eye-slash{% else %}bi-archive{% endif %}"></i></a></div>
+</div></form>
+<div class="row g-3">
+  {% for c in challenges %}<div class="col-md-6 col-lg-4">{% include "challenges/_card.html" %}</div>
+  {% empty %}<div class="col-12"><div class="card-nx empty"><i class="bi bi-trophy"></i>No hay retos con esos filtros.</div></div>{% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ conv.subject }}{% endblock %}
+{% block content %}
+<a href="{% url 'messaging:inbox' %}" class="small"><i class="bi bi-arrow-left"></i> Mensajes</a>
+<div class="row g-4 mt-1">
+  <div class="col-lg-8"><div class="card-nx">
+    <div class="p-3 border-bottom d-flex align-items-center gap-2">
+      {% include "partials/_user_avatar.html" with u=other_user size="" %}
+      <div class="flex-grow-1"><div class="fw-semibold">{{ other_user.display_name }}</div><div class="small text-secondary">{{ conv.subject }}{% if conv.project %} · <a href="{% url 'projects:detail' conv.project.pk %}">{{ conv.project.title }}</a>{% endif %}</div></div>
+    </div>
+    <div class="chat p-3 d-flex flex-column gap-2">
+      {% for m in msgs %}<div class="d-flex flex-column {% if m.sender == user %}align-items-end{% else %}align-items-start{% endif %}">
+        <div class="bubble {% if m.sender == user %}me{% else %}them{% endif %}">{{ m.body }}</div>
+        <div class="small text-secondary">{{ m.created_at|date:"d/m H:i" }}</div></div>{% endfor %}
+      <span id="fin"></span>
+    </div>
+    <div class="p-3 border-top">
+      {% if can_write %}<form method="post" class="d-flex gap-2 align-items-end">{% csrf_token %}<div class="flex-grow-1">{{ form.body }}</div><button class="btn btn-primary"><i class="bi bi-send"></i></button></form>
+      {% else %}<div class="small text-secondary">Tu suscripción Pro venció. <a href="{% url 'subscriptions:plans' %}">Renueva</a> para seguir escribiendo.</div>{% endif %}
+    </div>
+  </div></div>
+  <div class="col-lg-4">
+    {% if user == conv.company %}
+    <div class="card-nx p-3 mb-3"><div class="section-title mb-2">Datos de contacto</div>
+      {% if show_contact %}<div class="small"><i class="bi bi-envelope"></i> {{ conv.student.email }}</div>
+        {% if conv.student.student_profile.phone %}<div class="small"><i class="bi bi-telephone"></i> {{ conv.student.student_profile.phone }}</div>{% endif %}
+      {% else %}<div class="small text-secondary"><i class="bi bi-lock"></i> Se mostrarán cuando el estudiante responda.</div>{% endif %}
+      <a href="{% url 'accounts:student_public' conv.student.student_profile.pk %}" class="btn btn-light btn-sm w-100 mt-2">Ver portafolio</a>
+    </div>{% endif %}
+    <div class="card-nx p-3">
+      <div class="d-flex justify-content-between align-items-center mb-2"><div class="section-title">Entrevistas</div>
+        {% if user == conv.company and can_write %}<a href="{% url 'messaging:interview_create' conv.pk %}" class="btn btn-sm btn-primary"><i class="bi bi-calendar-plus"></i> Agendar</a>{% endif %}</div>
+      {% for i in interviews %}
+      <div class="border rounded-3 p-2 mb-2 small">
+        <div class="d-flex justify-content-between"><b>{{ i.scheduled_at|date:"d/m/Y H:i" }}</b>
+          <span class="badge {% if i.status == 'accepted' %}bg-success{% elif i.status == 'pending' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">{{ i.get_status_display }}</span></div>
+        <div>{{ i.get_mode_display }} · {{ i.duration_minutes }} min</div>
+        {% if i.location %}<div class="text-truncate"><i class="bi bi-geo-alt"></i> {{ i.location|urlize }}</div>{% endif %}
+        {% if i.notes %}<div class="text-secondary">{{ i.notes }}</div>{% endif %}
+        {% if i.student_reply %}<div class="mt-1"><i class="bi bi-reply"></i> “{{ i.student_reply }}”</div>{% endif %}
+        {% if user == conv.student and i.status == 'pending' %}
+          <form method="post" action="{% url 'messaging:interview_reply' i.pk %}" class="mt-2">{% csrf_token %}
+            <input name="reply" class="form-control form-control-sm mb-2" placeholder="Mensaje (opcional)">
+            <div class="d-flex gap-2"><button name="action" value="accept" class="btn btn-success btn-sm flex-grow-1">Confirmar</button>
+              <button name="action" value="decline" class="btn btn-outline-secondary btn-sm flex-grow-1">Rechazar</button></div></form>
+        {% endif %}
+        {% if user == conv.company and i.status == 'pending' or user == conv.company and i.status == 'accepted' %}
+          <form method="post" action="{% url 'messaging:interview_cancel' i.pk %}" class="mt-1">{% csrf_token %}<button class="btn btn-link btn-sm text-danger p-0" data-confirm="¿Cancelar entrevista?">Cancelar</button></form>
+        {% endif %}
+      </div>
+      {% empty %}<div class="small text-secondary">Sin entrevistas.</div>{% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{% if creating %}Publicar proyecto{% else %}Editar proyecto{% endif %}{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-lg-9">
+  <h1 class="h3 mb-1">{% if creating %}Publicar proyecto{% else %}Editar «{{ project.title }}»{% endif %}</h1>
+  <p class="text-secondary small mb-4">Los campos con <span class="text-danger">*</span> son obligatorios. Después podrás agregar galería, línea de tiempo y equipo.</p>
+  {% if form.errors %}<div class="alert alert-danger">Revisa los campos marcados.</div>{% endif %}
+  <form method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}
+    <div class="card-nx p-4 mb-4"><div class="section-title mb-3">1 · Información general</div>
+      {% include "partials/_field.html" with field=form.title %}
+      <div class="row"><div class="col-md-6">{% include "partials/_field.html" with field=form.category %}</div><div class="col-md-6">{% include "partials/_field.html" with field=form.status %}</div></div>
+      {% if form.my_role %}{% include "partials/_field.html" with field=form.my_role %}{% endif %}
+      {% include "partials/_field.html" with field=form.summary %}
+      {% include "partials/_field.html" with field=form.technologies %}
+    </div>
+    <div class="card-nx p-4 mb-4"><div class="section-title mb-3">2 · Qué, para qué y por qué funciona</div>
+      {% include "partials/_field.html" with field=form.problem %}
+      {% include "partials/_field.html" with field=form.objective %}
+      {% include "partials/_field.html" with field=form.justification %}
+      {% include "partials/_field.html" with field=form.how_it_works %}
+    </div>
+    <div class="card-nx p-4 mb-4"><div class="section-title mb-3">3 · Multimedia</div>
+      {% include "partials/_field.html" with field=form.cover_image %}
+      <div class="row"><div class="col-md-6">{% include "partials/_field.html" with field=form.video_url %}</div><div class="col-md-6">{% include "partials/_field.html" with field=form.video_file %}</div></div>
+    </div>
+    <div class="card-nx p-4 mb-4"><div class="section-title mb-1">4 · Ficha técnica <span class="badge badge-pro rounded-pill">Pro</span></div>
+      <p class="small text-secondary">Lo que verán las empresas con suscripción (o todos, si así lo decides abajo).</p>
+      {% include "partials/_field.html" with field=form.architecture %}
+      {% include "partials/_field.html" with field=form.technical_requirements %}
+      {% include "partials/_field.html" with field=form.impact_metrics %}
+      {% include "partials/_field.html" with field=form.documentation %}
+      {% include "partials/_field.html" with field=form.documentation_file %}
+      <div class="row"><div class="col-md-6">{% include "partials/_field.html" with field=form.repo_url %}</div><div class="col-md-6">{% include "partials/_field.html" with field=form.demo_url %}</div></div>
+    </div>
+    <div class="card-nx p-4 mb-4"><div class="section-title mb-3">5 · Privacidad</div>
+      <div class="row"><div class="col-md-6">{% include "partials/_field.html" with field=form.technical_visibility %}</div><div class="col-md-6">{% include "partials/_field.html" with field=form.links_visibility %}</div></div>
+      {% include "partials/_field.html" with field=form.is_published %}
+    </div>
+    <div class="d-flex gap-2 mb-5">
+      <button class="btn btn-primary btn-lg px-4">{% if creating %}Publicar{% else %}Guardar cambios{% endif %}</button>
+      <a href="{% if project %}{% url 'projects:detail' project.pk %}{% else %}{% url 'projects:mine' %}{% endif %}" class="btn btn-link">Cancelar</a>
+      {% if project %}<a href="{% url 'projects:delete' project.pk %}" class="btn btn-outline-danger ms-auto"><i class="bi bi-trash"></i> Eliminar</a>{% endif %}
+    </div>
+  </form>
+</div></div>
+{% endblock %}

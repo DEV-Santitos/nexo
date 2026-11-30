@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Explorar proyectos{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div><h1 class="h3 mb-0">Explorar proyectos</h1><div class="small text-secondary">{{ total }} resultado{{ total|pluralize }}</div></div>
+  {% if user.is_student %}<a href="{% url 'projects:create' %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Publicar proyecto</a>{% endif %}
+</div>
+{% if user.is_company and not is_premium %}
+<div class="alert alert-light border d-flex align-items-center gap-2 small"><i class="bi bi-info-circle text-primary"></i>
+  <div class="flex-grow-1">Con el plan gratuito ves el resumen de cada proyecto. Activa <b>nexo Pro</b> para ver la ficha técnica, la línea de tiempo, el código y contactar al equipo.</div>
+  <a href="{% url 'subscriptions:plans' %}" class="btn btn-pro btn-sm">Ver planes</a></div>
+{% endif %}
+<div class="row g-4">
+  <div class="col-lg-3">
+    <form method="get" class="card-nx p-3 sidebar-sticky">
+      <div class="section-title mb-3"><i class="bi bi-funnel"></i> Filtros</div>
+      {% include "partials/_form.html" %}
+      <button class="btn btn-primary w-100">Aplicar</button>
+      <a href="{% url 'projects:feed' %}" class="btn btn-link w-100 btn-sm">Limpiar filtros</a>
+    </form>
+  </div>
+  <div class="col-lg-9">
+    <div class="row g-3">
+      {% for p in page %}<div class="col-md-6 col-xl-4">{% include "partials/_project_card.html" %}</div>
+      {% empty %}<div class="col-12"><div class="card-nx empty"><i class="bi bi-search"></i>No encontramos proyectos con esos filtros.</div></div>{% endfor %}
+    </div>
+    {% include "partials/_pagination.html" %}
+  </div>
+</div>
+{% endblock %}

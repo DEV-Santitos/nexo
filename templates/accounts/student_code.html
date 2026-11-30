@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Código de acceso{% endblock %}
+{% block content %}
+<div class="auth-card">
+  <div class="card-nx p-4 p-md-5">
+    <div class="text-center mb-4"><span class="feature-icon"><i class="bi bi-envelope-check"></i></span>
+      <h1 class="h4 mt-3 mb-1">Revisa tu correo</h1>
+      <p class="small text-secondary">Enviamos un código de 6 dígitos a <b>{{ email }}</b>. Vence en 15 minutos.</p></div>
+    {% if SIMULATED_INBOX_ENABLED %}
+    <a href="{% url 'core:inbox' %}?para={{ email|urlencode }}" target="_blank" class="btn btn-warning w-100 mb-3"><i class="bi bi-envelope-paper"></i> Abrir correo simulado</a>
+    {% endif %}
+    <form method="post" novalidate>{% csrf_token %}
+      {% include "partials/_form.html" %}
+      <button class="btn btn-primary w-100 btn-lg">Entrar</button>
+    </form>
+    <form method="post" class="text-center mt-3">{% csrf_token %}<button name="resend" value="1" class="btn btn-link btn-sm">Reenviar código</button></form>
+    <div class="text-center"><a href="{% url 'accounts:student_start' %}" class="small">Usar otro correo</a></div>
+  </div>
+</div>
+{% endblock %}

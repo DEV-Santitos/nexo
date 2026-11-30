@@ -1,0 +1,49 @@
+{% load static %}<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}nexo.{% endblock %} · Vinculación universitaria</title>
+  <meta name="description" content="nexo. conecta el talento universitario con empresas a través de proyectos reales.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  {# Bootstrap e íconos van incluidos en static/vendor: la app funciona sin internet #}
+  <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet">
+  <link href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}" rel="stylesheet">
+  <link href="{% static 'css/nexo.css' %}" rel="stylesheet">
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+{% include "partials/_navbar.html" %}
+
+<main class="py-4">
+  <div class="container">
+    {% include "partials/_messages.html" %}
+    {% if user.is_authenticated and user.is_student and student_profile and not student_profile.is_complete and request.resolver_match.url_name != 'profile_edit' %}
+      <div class="alert alert-info d-flex align-items-center gap-2"><i class="bi bi-person-lines-fill"></i>
+        <div class="flex-grow-1">Completa tu perfil (nombre, carrera y cuatrimestre) para que las empresas te encuentren.</div>
+        <a href="{% url 'accounts:profile_edit' %}" class="btn btn-sm btn-primary">Completar</a></div>
+    {% endif %}
+  </div>
+  {% block full %}
+  <div class="container">{% block content %}{% endblock %}</div>
+  {% endblock %}
+</main>
+
+<footer class="footer py-4 mt-4">
+  <div class="container d-flex flex-column flex-md-row justify-content-between align-items-center gap-2 small text-secondary">
+    <div><span class="brand fs-6">nexo<span>.</span></span> — Plataforma de vinculación universitaria · Hackathon 2026 · ODS 8</div>
+    <div><a href="{% url 'core:terms' %}" class="text-secondary">Términos de uso</a> · <a href="{% url 'core:privacy' %}" class="text-secondary">Aviso de privacidad</a></div>
+  </div>
+</footer>
+
+{% if SIMULATED_INBOX_ENABLED %}
+<a href="{% url 'core:inbox' %}{% if user.is_authenticated %}?para={{ user.email|urlencode }}{% endif %}" class="btn btn-warning btn-sm sim-fab rounded-pill px-3">
+  <i class="bi bi-envelope-paper"></i> Correo simulado</a>
+{% endif %}
+
+<script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script>
+<script src="{% static 'js/nexo.js' %}"></script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

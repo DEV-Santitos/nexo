@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Guardados{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3"><i class="bi bi-bookmark-star text-primary"></i> Lista de seguimiento</h1>
+<div class="row g-3">
+  {% for item in items %}{% with p=item.project %}<div class="col-md-6 col-lg-4">{% include "partials/_project_card.html" %}
+    <div class="small text-secondary mt-1 ps-1">Guardado {{ item.created_at|timesince }}</div></div>{% endwith %}
+  {% empty %}<div class="col-12"><div class="card-nx empty"><i class="bi bi-bookmark"></i>Aún no guardas proyectos. <a href="{% url 'projects:feed' %}">Explora el feed</a>.</div></div>{% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Galería · {{ project.title }}{% endblock %}
+{% block content %}
+<a href="{% url 'projects:detail' project.pk %}" class="small"><i class="bi bi-arrow-left"></i> Volver al proyecto</a>
+<h1 class="h3 mt-2 mb-3">Galería de «{{ project.title }}»</h1>
+<div class="row g-4">
+  <div class="col-lg-4"><div class="card-nx p-4">
+    <div class="section-title mb-3">Agregar imagen ({{ project.images.count }}/{{ max_images }})</div>
+    <form method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}{% include "partials/_form.html" %}
+      <button class="btn btn-primary w-100">Subir</button></form>
+    <div class="small text-secondary mt-2">JPG, PNG o WEBP de máximo 5 MB.</div>
+  </div></div>
+  <div class="col-lg-8"><div class="row g-3">
+    {% for img in project.images.all %}<div class="col-6 col-md-4"><div class="card-nx overflow-hidden">
+      <img src="{{ img.image.url }}" class="w-100" style="aspect-ratio:4/3;object-fit:cover" alt="">
+      <div class="p-2 d-flex justify-content-between align-items-center"><span class="small text-truncate">{{ img.caption|default:"—" }}</span>
+        <form method="post">{% csrf_token %}<button name="delete" value="{{ img.pk }}" class="btn btn-sm btn-outline-danger" data-confirm="¿Eliminar imagen?"><i class="bi bi-trash"></i></button></form></div>
+    </div></div>
+    {% empty %}<div class="col-12"><div class="card-nx empty"><i class="bi bi-images"></i>Sin imágenes todavía.</div></div>{% endfor %}
+  </div></div>
+</div>
+{% endblock %}

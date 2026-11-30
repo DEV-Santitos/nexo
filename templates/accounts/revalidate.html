@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Revalidar cuenta{% endblock %}
+{% block content %}
+<div class="auth-card"><div class="card-nx p-4 p-md-5 text-center">
+  <span class="feature-icon"><i class="bi bi-arrow-repeat"></i></span>
+  <h1 class="h4 mt-3">Confirma que sigues siendo alumno</h1>
+  <p class="text-secondary small">Tu última verificación fue el {{ profile.verified_at|date:"d/m/Y" }}. Cada 6 meses confirmamos que tu correo institucional sigue activo. Si ya egresaste, márcalo en tu perfil y conservarás tu portafolio con la insignia «Egresado».</p>
+  <form method="post">{% csrf_token %}<button class="btn btn-primary w-100">Enviar código a {{ user.email }}</button></form>
+  <a href="{% url 'accounts:profile_edit' %}" class="btn btn-link btn-sm mt-2">Ya egresé</a>
+</div></div>
+{% endblock %}

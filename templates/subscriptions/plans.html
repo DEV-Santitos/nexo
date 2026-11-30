@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}nexo Pro{% endblock %}
+{% block content %}
+<div class="text-center mb-5">
+  <span class="badge badge-pro rounded-pill px-3 py-2 mb-2"><i class="bi bi-stars"></i> nexo Pro</span>
+  <h1 class="h2">Encuentra talento validado y soluciones listas</h1>
+  <p class="text-secondary">Los estudiantes siempre usan nexo. gratis. Las empresas eligen cuánto profundizar.</p>
+  {% if current %}<div class="alert alert-success d-inline-block">Ya tienes <b>{{ current.plan.name }}</b> vigente hasta el {{ current.end_date|date:"d/m/Y" }}.</div>{% endif %}
+</div>
+<div class="row g-4 justify-content-center mb-4">
+  <div class="col-md-6 col-lg-4"><div class="card-nx p-4 h-100">
+    <h2 class="h5">Gratis</h2><div class="stat-num mb-3">$0</div>
+    <ul class="list-unstyled small">
+      <li class="mb-2"><i class="bi bi-check2 text-success"></i> Explorar el feed y filtros</li>
+      <li class="mb-2"><i class="bi bi-check2 text-success"></i> Resumen de cada proyecto</li>
+      <li class="mb-2"><i class="bi bi-check2 text-success"></i> Guardar proyectos para después</li>
+      <li class="mb-2"><i class="bi bi-check2 text-success"></i> Tu primer reto gratis</li>
+      <li class="mb-2 text-secondary"><i class="bi bi-x"></i> Ficha técnica y línea de tiempo</li>
+      <li class="mb-2 text-secondary"><i class="bi bi-x"></i> Repositorios y demos</li>
+      <li class="mb-2 text-secondary"><i class="bi bi-x"></i> Contacto directo y entrevistas</li>
+    </ul>
+  </div></div>
+  {% for plan in plans %}
+  <div class="col-md-6 col-lg-4"><div class="card-nx p-4 h-100 {% if plan.interval == 'yearly' %}border-primary border-2{% endif %} d-flex flex-column">
+    <div class="d-flex justify-content-between"><h2 class="h5">{{ plan.name }}</h2>{% if plan.interval == 'yearly' %}<span class="badge bg-primary align-self-start">Ahorra 2 meses</span>{% endif %}</div>
+    <div class="stat-num mb-0">${{ plan.price|floatformat:0 }} <span class="fs-6 text-secondary fw-normal">MXN / {% if plan.interval == 'yearly' %}año{% else %}mes{% endif %}</span></div>
+    <p class="small text-secondary">{{ plan.description }}</p>
+    <ul class="list-unstyled small">
+      <li class="mb-2"><i class="bi bi-check2 text-success"></i> Todo lo del plan gratis</li>
+      <li class="mb-2"><i class="bi bi-check2 text-success"></i> Ficha técnica completa y documentación</li>
+      <li class="mb-2"><i class="bi bi-check2 text-success"></i> Línea de tiempo del desarrollo</li>
+      <li class="mb-2"><i class="bi bi-check2 text-success"></i> Repositorios GitHub/GitLab y demos</li>
+      <li class="mb-2"><i class="bi bi-check2 text-success"></i> Contacto directo y entrevistas</li>
+      <li class="mb-2"><i class="bi bi-check2 text-success"></i> Comentarios técnicos</li>
+      <li class="mb-2"><i class="bi bi-check2 text-success"></i> Retos ilimitados</li>
+    </ul>
+    {% if user.is_company %}
+      <a href="{% url 'subscriptions:checkout' plan.slug %}" class="btn {% if plan.interval == 'yearly' %}btn-pro{% else %}btn-outline-primary{% endif %} w-100 mt-auto">
+        {% if current and current.plan_id == plan.id %}Renovar{% elif current %}Cambiar a este plan{% else %}Elegir {{ plan.name }}{% endif %}</a>
+    {% else %}<div class="small text-secondary mt-auto">Disponible para cuentas de empresa.</div>{% endif %}
+  </div></div>
+  {% endfor %}
+</div>
+<p class="text-center small text-secondary"><i class="bi bi-info-circle"></i> Demo del hackathon: el cobro es <b>simulado</b>. En producción se procesará con Stripe o Mercado Pago.</p>
+{% endblock %}

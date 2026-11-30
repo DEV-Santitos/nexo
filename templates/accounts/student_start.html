@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Acceso de estudiantes{% endblock %}
+{% block content %}
+<div class="auth-card">
+  <div class="card-nx p-4 p-md-5">
+    <div class="text-center mb-4">
+      <span class="feature-icon"><i class="bi bi-google"></i></span>
+      <h1 class="h4 mt-3 mb-1">Continuar con tu cuenta institucional</h1>
+      <p class="small text-secondary mb-0">Simulación del inicio de sesión con Google: escribe tu correo de la universidad y te enviaremos un código.</p>
+    </div>
+    <form method="post" novalidate>{% csrf_token %}
+      {% include "partials/_form.html" %}
+      <button class="btn btn-primary w-100 btn-lg">Enviar código</button>
+    </form>
+    <hr>
+    <div class="small text-secondary"><b>Universidades aceptadas:</b>
+      {% for i in institutions %}<span class="tag">@{{ i.domain }}</span>{% endfor %}</div>
+    <div class="small text-secondary mt-2"><i class="bi bi-x-circle text-danger"></i> No se aceptan correos personales (@gmail.com, @hotmail.com…).</div>
+  </div>
+  <p class="text-center small mt-3">¿Eres empresa? <a href="{% url 'accounts:company_login' %}">Entra aquí</a></p>
+</div>
+{% endblock %}

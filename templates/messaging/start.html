@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Contactar{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-lg-7"><div class="card-nx p-4 p-md-5">
+  <div class="d-flex align-items-center gap-3 mb-3">{% include "partials/_user_avatar.html" with u=student size="" %}
+    <div><div class="small text-secondary">Contactar a</div><div class="fw-semibold">{{ student.display_name }}</div>
+    {% if project %}<div class="small">Sobre: <a href="{% url 'projects:detail' project.pk %}">{{ project.title }}</a></div>{% endif %}</div></div>
+  <form method="post" novalidate>{% csrf_token %}{% include "partials/_form.html" %}
+    <button class="btn btn-primary"><i class="bi bi-send"></i> Enviar mensaje</button></form>
+  <div class="small text-secondary mt-3"><i class="bi bi-lock"></i> El correo y teléfono del estudiante se comparten solo si responde a tu mensaje.</div>
+</div></div></div>
+{% endblock %}

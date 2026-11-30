@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Postulaciones · {{ challenge.title }}{% endblock %}
+{% block content %}
+<a href="{% url 'challenges:detail' challenge.pk %}" class="small"><i class="bi bi-arrow-left"></i> {{ challenge.title }}</a>
+<h1 class="h3 mt-2 mb-3">Postulaciones ({{ apps|length }})</h1>
+{% for a in apps %}
+<div class="card-nx p-4 mb-3">
+  <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+    <a href="{% url 'accounts:student_public' a.student.student_profile.pk %}" class="d-flex align-items-center gap-2 text-reset text-decoration-none">
+      {% include "partials/_user_avatar.html" with u=a.student size="" %}
+      <div class="lh-sm"><div class="fw-semibold">{{ a.student.display_name }} {% include "partials/_student_badge.html" with p=a.student.student_profile %}</div>
+        <div class="small text-secondary">{{ a.student.student_profile.institution }} · {{ a.student.student_profile.career|default:"" }}</div></div></a>
+    <span class="badge align-self-start {% if a.status == 'accepted' %}bg-success{% elif a.status == 'rejected' %}bg-secondary{% else %}bg-warning text-dark{% endif %}">{{ a.get_status_display }}</span>
+  </div>
+  {% if a.team.all %}<div class="small mb-2"><b>Equipo:</b> {% for m in a.team.all %}<a href="{% url 'accounts:student_public' m.student_profile.pk %}">{{ m.display_name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+  <div class="bg-light rounded p-3 small mb-2" style="white-space:pre-line">{{ a.proposal }}</div>
+  {% if a.related_project %}<div class="small mb-2"><i class="bi bi-folder2"></i> Proyecto relacionado: <a href="{% url 'projects:detail' a.related_project.pk %}">{{ a.related_project.title }}</a></div>{% endif %}
+  <div class="small text-secondary mb-2">Enviada {{ a.created_at|date:"d/m/Y H:i" }}</div>
+  {% if a.status == 'pending' %}
+  <form method="post" class="d-flex flex-wrap gap-2">{% csrf_token %}<input type="hidden" name="application" value="{{ a.pk }}">
+    <input name="note" class="form-control form-control-sm" style="max-width:420px" placeholder="Mensaje para el equipo (opcional)">
+    <button name="action" value="accept" class="btn btn-success btn-sm">Aceptar equipo</button>
+    <button name="action" value="reject" class="btn btn-outline-secondary btn-sm">No seleccionar</button>
+  </form>
+  {% elif a.company_note %}<div class="small">Tu mensaje: “{{ a.company_note }}”</div>{% endif %}
+  {% if is_premium %}<a href="{% url 'messaging:start' a.student.pk %}" class="btn btn-link btn-sm px-0 mt-1"><i class="bi bi-chat-dots"></i> Contactar</a>{% endif %}
+</div>
+{% empty %}<div class="card-nx empty"><i class="bi bi-inbox"></i>Aún no hay postulaciones.</div>{% endfor %}
+{% endblock %}

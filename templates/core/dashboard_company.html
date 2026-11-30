@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Inicio{% endblock %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-4">
+    <div class="card-nx p-4 text-center mb-4">
+      {% include "partials/_user_avatar.html" with u=user size="avatar-lg mx-auto" %}
+      <h1 class="h5 mt-3 mb-1">{{ profile.name }}</h1>
+      <div class="small text-secondary mb-2">{{ profile.get_kind_display }}{% if profile.sector %} · {{ profile.sector }}{% endif %}</div>
+      {% include "partials/_company_badge.html" with c=profile %}
+      {% if profile.verification_status == 'pending' %}<div class="small text-warning mt-2"><i class="bi bi-hourglass-split"></i> Verificación en revisión</div>
+      {% elif not profile.is_verified %}<div class="mt-2"><a href="{% url 'accounts:company_verification' %}" class="small">Solicitar verificación con RFC</a></div>{% endif %}
+      <div class="d-grid gap-2 mt-3"><a href="{% url 'accounts:profile_edit' %}" class="btn btn-light btn-sm">Editar perfil</a></div>
+    </div>
+    <div class="card-nx p-4 mb-4 {% if subscription %}border-primary{% endif %}">
+      <div class="section-title mb-2">Suscripción</div>
+      {% if subscription %}
+        <div class="d-flex align-items-center gap-2 mb-1"><span class="badge badge-pro rounded-pill"><i class="bi bi-stars"></i> Pro</span><b>{{ subscription.plan.name }}</b></div>
+        <div class="small text-secondary">Vigente hasta {{ subscription.end_date|date:"d/m/Y" }} ({{ subscription.days_left }} días)</div>
+        <a href="{% url 'subscriptions:mine' %}" class="btn btn-outline-primary btn-sm mt-3 w-100">Administrar</a>
+      {% else %}
+        <p class="small text-secondary">Plan gratuito: exploras el feed y ves resúmenes. Con Pro desbloqueas fichas técnicas, código, contacto directo y retos ilimitados.</p>
+        <a href="{% url 'subscriptions:plans' %}" class="btn btn-pro w-100"><i class="bi bi-stars"></i> Activar nexo Pro</a>
+      {% endif %}
+    </div>
+    <div class="card-nx p-3">
+      <div class="section-title mb-2">Notificaciones</div>
+      {% for n in notifications %}<a href="{% url 'notifications:open' n.pk %}" class="d-flex gap-2 py-2 text-decoration-none text-reset border-bottom small {% if not n.read %}fw-semibold{% endif %}"><i class="bi {{ n.icon }} text-primary"></i><span>{{ n.message }}</span></a>
+      {% empty %}<div class="small text-secondary">Sin notificaciones.</div>{% endfor %}
+    </div>
+  </div>
+  <div class="col-lg-8">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <h2 class="h4 mb-0">Panel de {{ profile.name }}</h2>
+      <div class="d-flex gap-2"><a href="{% url 'projects:feed' %}" class="btn btn-outline-primary"><i class="bi bi-search"></i> Explorar talento</a>
+        <a href="{% url 'challenges:create' %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Publicar reto</a></div>
+    </div>
+    {% if n_challenges == 0 %}<div class="alert alert-success"><i class="bi bi-gift"></i> Tu <b>primer reto es gratis</b>. Publícalo y empieza a recibir postulaciones de estudiantes.</div>{% endif %}
+    <div class="row g-3 mb-4">
+      <div class="col-4"><div class="card-nx p-3"><div class="stat-num">{{ n_saved }}</div><div class="small text-secondary">Proyectos guardados</div></div></div>
+      <div class="col-4"><div class="card-nx p-3"><div class="stat-num">{{ n_challenges }}</div><div class="small text-secondary">Retos publicados</div></div></div>
+      <div class="col-4"><div class="card-nx p-3"><div class="stat-num">{{ n_conversations }}</div><div class="small text-secondary">Conversaciones</div></div></div>
+    </div>
+    {% if interviews %}<div class="card-nx p-3 mb-4"><div class="section-title mb-2">Próximas entrevistas</div>
+      {% for i in interviews %}<a href="{% url 'messaging:conversation' i.conversation_id %}" class="d-flex justify-content-between small py-2 border-bottom text-reset text-decoration-none">
+        <span><i class="bi bi-calendar-event text-primary"></i> {{ i.conversation.student.display_name }}</span><span>{{ i.scheduled_at|date:"d/m/Y H:i" }} · {{ i.get_status_display }}</span></a>{% endfor %}</div>{% endif %}
+    <div class="card-nx p-3 mb-4"><div class="d-flex justify-content-between"><div class="section-title mb-2">Mis retos</div><a href="{% url 'challenges:mine' %}" class="small">Ver todos</a></div>
+      {% for c in challenges %}<a href="{% url 'challenges:applications' c.pk %}" class="d-flex justify-content-between py-2 border-bottom text-reset text-decoration-none small">
+        <span class="fw-semibold">{{ c.title }}</span><span>{{ c.n_apps }} postulaciones · <span class="badge {% if c.status == 'open' %}bg-success{% else %}bg-secondary{% endif %}">{{ c.get_status_display }}</span></span></a>
+      {% empty %}<div class="small text-secondary">Aún no publicas retos.</div>{% endfor %}</div>
+    <div class="section-title mb-2">Proyectos recientes</div>
+    <div class="row g-3">{% for p in recent_projects %}<div class="col-md-4">{% include "partials/_project_card.html" %}</div>{% endfor %}</div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,160 @@
+{% extends "base.html" %}{% load nexo_tags %}
+{% block title %}{{ project.title }}{% endblock %}
+{% block content %}
+{% if not project.is_published %}<div class="alert alert-warning"><i class="bi bi-eye-slash"></i> Borrador: solo tu equipo puede verlo.</div>{% endif %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    {% if project.cover_image %}<img src="{{ project.cover_image.url }}" class="hero-cover mb-3" alt="{{ project.title }}">{% endif %}
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+      <span class="status-pill {{ project.status|status_class }}">{{ project.get_status_display }}</span>
+      <span class="small text-secondary"><i class="bi {{ project.category.icon }}"></i> {{ project.category }}</span>
+      <span class="small text-secondary">· Publicado {{ project.created_at|date:"d M Y" }}</span>
+    </div>
+    <h1 class="h2 mb-2">{{ project.title }}</h1>
+    <p class="lead text-secondary">{{ project.summary }}</p>
+    <div class="mb-4">{% for t in project.technologies_list %}<span class="tag">{{ t }}</span>{% endfor %}</div>
+
+    <div class="row g-3 mb-4">
+      <div class="col-md-4"><div class="card-nx p-3 h-100"><div class="section-title mb-1"><i class="bi bi-question-circle"></i> ¿Qué es?</div><div class="small" style="white-space:pre-line">{{ project.problem }}</div></div></div>
+      <div class="col-md-4"><div class="card-nx p-3 h-100"><div class="section-title mb-1"><i class="bi bi-bullseye"></i> ¿Para qué?</div><div class="small" style="white-space:pre-line">{{ project.objective }}</div></div></div>
+      <div class="col-md-4"><div class="card-nx p-3 h-100"><div class="section-title mb-1"><i class="bi bi-lightbulb"></i> ¿Por qué funciona?</div><div class="small" style="white-space:pre-line">{{ project.justification }}</div></div></div>
+    </div>
+    {% if project.how_it_works %}<div class="card-nx p-4 mb-4"><h2 class="h5">Funcionamiento</h2><p class="mb-0" style="white-space:pre-line">{{ project.how_it_works }}</p></div>{% endif %}
+
+    {% if project.youtube_embed_url or project.video_file %}
+    <div class="card-nx p-3 mb-4"><h2 class="h5 mb-3"><i class="bi bi-play-btn text-primary"></i> Video demo</h2>
+      {% if project.youtube_embed_url %}<div class="ratio ratio-16x9"><iframe src="{{ project.youtube_embed_url }}" title="Video demo" allowfullscreen loading="lazy"></iframe></div>
+      {% else %}<video src="{{ project.video_file.url }}" controls class="w-100 rounded"></video>{% endif %}
+    </div>
+    {% elif project.video_url %}<p><a href="{{ project.video_url }}" target="_blank" rel="noopener"><i class="bi bi-play-btn"></i> Ver video demo</a></p>{% endif %}
+
+    {% if images %}
+    <div class="card-nx p-3 mb-4"><h2 class="h5 mb-3"><i class="bi bi-images text-primary"></i> Galería</h2>
+      <div class="row g-2">{% for img in images %}<div class="col-6 col-md-4"><a href="{{ img.image.url }}" target="_blank"><img src="{{ img.image.url }}" class="w-100 rounded" style="aspect-ratio:4/3;object-fit:cover" alt="{{ img.caption }}"></a>
+        {% if img.caption %}<div class="small text-secondary mt-1">{{ img.caption }}</div>{% endif %}</div>{% endfor %}</div>
+    </div>{% endif %}
+
+    {# ---------------- Ficha técnica (Premium) ---------------- #}
+    <h2 class="h4 mt-4 mb-3">Ficha técnica completa {% if project.technical_visibility == 'premium' %}<span class="badge badge-pro rounded-pill fs-6 align-middle"><i class="bi bi-stars"></i> Pro</span>{% endif %}</h2>
+    {% if can_tech %}
+      {% if project.has_technical_content %}
+      <div class="card-nx p-4 mb-4">
+        {% if project.architecture %}<h3 class="h6 text-primary">Arquitectura</h3><p style="white-space:pre-line">{{ project.architecture }}</p>{% endif %}
+        {% if project.technical_requirements %}<h3 class="h6 text-primary">Requerimientos técnicos</h3><p style="white-space:pre-line">{{ project.technical_requirements }}</p>{% endif %}
+        {% if project.impact_metrics %}<h3 class="h6 text-primary">Métricas de impacto</h3><p style="white-space:pre-line">{{ project.impact_metrics }}</p>{% endif %}
+        {% if project.documentation %}<h3 class="h6 text-primary">Documentación</h3><p style="white-space:pre-line">{{ project.documentation }}</p>{% endif %}
+        {% if project.documentation_file %}<a href="{{ project.documentation_file.url }}" target="_blank" class="btn btn-outline-primary btn-sm"><i class="bi bi-file-earmark-pdf"></i> Descargar documentación (PDF)</a>{% endif %}
+      </div>
+      {% else %}<div class="card-nx p-3 mb-4 small text-secondary">El equipo aún no agrega la ficha técnica.</div>{% endif %}
+
+      <div class="card-nx p-4 mb-4">
+        <div class="d-flex justify-content-between align-items-center mb-3"><h3 class="h5 mb-0"><i class="bi bi-signpost-split text-primary"></i> Línea de tiempo del desarrollo</h3>
+          {% if is_team %}<a href="{% url 'projects:stages' project.pk %}" class="btn btn-sm btn-outline-primary">Editar</a>{% endif %}</div>
+        {% if stages %}<div class="timeline">{% for s in stages %}<div class="timeline-item">
+          <div class="small text-secondary">{{ s.date|date:"d M Y" }} · <b class="text-primary">{{ s.get_kind_display }}</b></div>
+          <div class="fw-semibold">{{ s.title }}</div><div class="small" style="white-space:pre-line">{{ s.description }}</div></div>{% endfor %}</div>
+        {% else %}<div class="small text-secondary">Sin etapas registradas.</div>{% endif %}
+      </div>
+    {% else %}
+      <div class="card-nx locked mb-4">
+        <div class="blur p-4"><h3 class="h6">Arquitectura</h3><p>Capa de presentación con plantillas, API REST con autenticación por tokens, base de datos relacional normalizada y servicio de almacenamiento de archivos…</p>
+          <h3 class="h6">Línea de tiempo</h3><p>Ideación → Diseño → Desarrollo → Pruebas → Despliegue. Cada etapa con fecha, evidencias y decisiones técnicas…</p>
+          <h3 class="h6">Métricas de impacto</h3><p>Reducción de tiempos, usuarios atendidos, costos…</p></div>
+        <div class="lock-overlay"><i class="bi bi-lock-fill fs-2 text-primary"></i>
+          <div class="fw-bold mt-2">Contenido exclusivo de nexo Pro</div>
+          <div class="small text-secondary mb-3">Arquitectura, requerimientos, métricas, documentación y bitácora del desarrollo.</div>
+          {% if user.is_company %}<a href="{% url 'subscriptions:plans' %}" class="btn btn-pro">Desbloquear con Pro</a>
+          {% else %}<div class="small text-secondary">Visible para el equipo del proyecto y empresas Pro.</div>{% endif %}
+        </div>
+      </div>
+    {% endif %}
+
+    {# ---------------- Comentarios ---------------- #}
+    <div id="comentarios" class="card-nx p-4 mb-4">
+      <h2 class="h5 mb-3"><i class="bi bi-chat-left-text text-primary"></i> Retroalimentación técnica</h2>
+      {% if can_tech %}
+        {% for c in comments %}
+        <div class="d-flex gap-2 mb-3">
+          {% include "partials/_user_avatar.html" with u=c.author size="avatar-sm" %}
+          <div class="flex-grow-1">
+            <div class="small"><b>{{ c.author.display_name }}</b> <span class="text-secondary">· {{ c.created_at|timesince }}</span>
+              {% if c.author.is_company %}<span class="badge bg-light text-dark">Empresa</span>{% endif %}</div>
+            <div style="white-space:pre-line">{{ c.body }}</div>
+            {% for r in c.replies.all %}
+              <div class="d-flex gap-2 mt-2 ms-2 ps-2 border-start">
+                {% include "partials/_user_avatar.html" with u=r.author size="avatar-sm" %}
+                <div><div class="small"><b>{{ r.author.display_name }}</b> <span class="text-secondary">· {{ r.created_at|timesince }}</span></div><div class="small" style="white-space:pre-line">{{ r.body }}</div>
+                {% if r.author == user or user.is_staff %}<form method="post" action="{% url 'projects:comment_delete' r.pk %}" class="d-inline">{% csrf_token %}<button class="btn btn-link btn-sm text-danger p-0" data-confirm="¿Eliminar respuesta?">Eliminar</button></form>{% endif %}</div>
+              </div>
+            {% endfor %}
+            {% if can_comment %}
+            <details class="mt-1"><summary class="small text-primary" style="cursor:pointer">Responder</summary>
+              <form method="post" action="{% url 'projects:comment' project.pk %}" class="mt-2">{% csrf_token %}
+                <input type="hidden" name="parent_id" value="{{ c.pk }}"><textarea name="body" rows="2" class="form-control form-control-sm mb-2" required></textarea>
+                <button class="btn btn-sm btn-primary">Responder</button></form></details>
+            {% endif %}
+            {% if c.author == user or user.is_staff or project.owner == user %}<form method="post" action="{% url 'projects:comment_delete' c.pk %}" class="d-inline">{% csrf_token %}<button class="btn btn-link btn-sm text-danger p-0" data-confirm="¿Eliminar comentario?">Eliminar</button></form>{% endif %}
+          </div>
+        </div>
+        {% empty %}<div class="small text-secondary mb-3">Aún no hay comentarios.</div>{% endfor %}
+        {% if can_comment %}
+        <form method="post" action="{% url 'projects:comment' project.pk %}">{% csrf_token %}
+          {{ comment_form.body }}<button class="btn btn-primary btn-sm mt-2">Publicar comentario</button></form>
+        {% endif %}
+      {% else %}
+        <div class="small text-secondary"><i class="bi bi-lock"></i> Los comentarios técnicos están disponibles para el equipo del proyecto y empresas Pro.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  {# ---------------- Barra lateral ---------------- #}
+  <div class="col-lg-4">
+    <div class="sidebar-sticky">
+      <div class="card-nx p-3 mb-3">
+        {% if can_edit %}
+          <div class="section-title mb-2">Administrar</div>
+          <div class="d-grid gap-2 mb-2">
+            <a href="{% url 'projects:edit' project.pk %}" class="btn btn-primary btn-sm"><i class="bi bi-pencil"></i> Editar proyecto</a>
+            <div class="btn-group btn-group-sm">
+              <a href="{% url 'projects:gallery' project.pk %}" class="btn btn-outline-primary"><i class="bi bi-images"></i> Galería</a>
+              <a href="{% url 'projects:stages' project.pk %}" class="btn btn-outline-primary"><i class="bi bi-signpost-split"></i> Etapas</a>
+              <a href="{% url 'projects:team' project.pk %}" class="btn btn-outline-primary"><i class="bi bi-people"></i> Equipo</a>
+            </div>
+          </div>
+          <div class="small text-secondary"><i class="bi bi-eye"></i> {{ views_count }} vistas de empresas · <i class="bi bi-bookmark"></i> {{ saves_count }} guardados</div>
+        {% elif is_team %}
+          <a href="{% url 'projects:stages' project.pk %}" class="btn btn-outline-primary btn-sm w-100"><i class="bi bi-signpost-split"></i> Agregar avance</a>
+        {% endif %}
+        {% if user.is_company %}
+          <form method="post" action="{% url 'projects:toggle_save' project.pk %}" class="mb-2">{% csrf_token %}
+            <button class="btn w-100 {% if is_saved %}btn-primary{% else %}btn-outline-primary{% endif %}"><i class="bi {% if is_saved %}bi-bookmark-fill{% else %}bi-bookmark{% endif %}"></i> {% if is_saved %}Guardado{% else %}Guardar para después{% endif %}</button></form>
+          {% if is_premium %}
+            <a href="{% url 'messaging:start' project.owner.pk %}?proyecto={{ project.pk }}" class="btn btn-pro w-100"><i class="bi bi-chat-dots"></i> Contactar al equipo</a>
+          {% else %}
+            <a href="{% url 'subscriptions:plans' %}" class="btn btn-pro w-100"><i class="bi bi-lock"></i> Contactar (Pro)</a>
+          {% endif %}
+        {% endif %}
+      </div>
+
+      <div class="card-nx p-3 mb-3"><div class="section-title mb-2">Código y demo</div>
+        {% if can_links %}
+          {% if project.repo_url %}<a href="{{ project.repo_url }}" target="_blank" rel="noopener" class="btn btn-dark btn-sm w-100 mb-2"><i class="bi bi-github"></i> Ver repositorio</a>{% endif %}
+          {% if project.demo_url %}<a href="{{ project.demo_url }}" target="_blank" rel="noopener" class="btn btn-outline-dark btn-sm w-100"><i class="bi bi-box-arrow-up-right"></i> Demo en vivo</a>{% endif %}
+          {% if not project.repo_url and not project.demo_url %}<div class="small text-secondary">Sin enlaces.</div>{% endif %}
+        {% elif project.links_visibility == 'privado' %}<div class="small text-secondary"><i class="bi bi-lock"></i> El equipo mantiene el código privado.</div>
+        {% else %}<div class="small text-secondary"><i class="bi bi-lock"></i> Repositorio y demo disponibles con nexo Pro.</div>{% endif %}
+      </div>
+
+      <div class="card-nx p-3"><div class="section-title mb-2">Equipo</div>
+        {% for m in members %}
+        <a href="{% url 'accounts:student_public' m.student.student_profile.pk %}" class="d-flex align-items-center gap-2 py-2 text-reset text-decoration-none border-bottom">
+          {% include "partials/_user_avatar.html" with u=m.student size="" %}
+          <div class="small lh-sm"><div class="fw-semibold">{{ m.student.display_name }} {% if m.student.student_profile.is_verified %}<i class="bi bi-patch-check-fill text-success"></i>{% endif %}</div>
+            <div class="text-secondary">{{ m.get_role_display }}{% if m.responsibilities %} · {{ m.responsibilities }}{% endif %}</div></div></a>
+        {% endfor %}
+        <div class="small text-secondary mt-2">{{ project.owner.student_profile.institution.name }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,71 @@
+{% extends "base.html" %}{% load nexo_tags %}
+{% block title %}Inicio{% endblock %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-4">
+    <div class="card-nx p-4 text-center mb-4">
+      {% include "partials/_user_avatar.html" with u=user size="avatar-lg mx-auto" %}
+      <h1 class="h5 mt-3 mb-1">{{ profile.full_name|default:user.email }}</h1>
+      <div class="small text-secondary mb-2">{{ profile.headline|default:"Agrega un titular en tu perfil" }}</div>
+      {% include "partials/_student_badge.html" with p=profile %}
+      <div class="small text-secondary mt-3">{{ profile.institution.name }}<br>{{ profile.career|default:"" }}{% if profile.term %} · {{ profile.term }}° {{ profile.get_term_type_display|lower }}{% endif %}</div>
+      {% if profile.revalidation_due and not profile.graduated %}<div class="small text-secondary mt-2"><i class="bi bi-arrow-repeat"></i> Revalidación: {{ profile.revalidation_due|date:"d/m/Y" }}</div>{% endif %}
+      <div class="d-grid gap-2 mt-3">
+        <a href="{% url 'accounts:student_public' profile.pk %}" class="btn btn-outline-primary btn-sm">Ver mi portafolio</a>
+        <a href="{% url 'accounts:profile_edit' %}" class="btn btn-light btn-sm">Editar perfil</a>
+      </div>
+    </div>
+    <div class="card-nx p-3 mb-4">
+      <div class="section-title mb-2">Notificaciones recientes</div>
+      {% for n in notifications %}
+        <a href="{% url 'notifications:open' n.pk %}" class="d-flex gap-2 py-2 text-decoration-none text-reset border-bottom small {% if not n.read %}fw-semibold{% endif %}">
+          <i class="bi {{ n.icon }} text-primary"></i><span class="flex-grow-1">{{ n.message }}<br><span class="text-secondary fw-normal">{{ n.created_at|timesince }}</span></span></a>
+      {% empty %}<div class="small text-secondary">Aún no tienes notificaciones.</div>{% endfor %}
+      <a href="{% url 'notifications:index' %}" class="small d-block mt-2">Ver todas</a>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h2 class="h4 mb-0">Hola, {% if profile.full_name %}{{ profile.full_name.split.0 }}{% else %}estudiante{% endif %} 👋</h2>
+      <a href="{% url 'projects:create' %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Publicar proyecto</a>
+    </div>
+    <div class="row g-3 mb-4">
+      <div class="col-4"><div class="card-nx p-3"><div class="stat-num">{{ n_projects }}</div><div class="small text-secondary">Proyectos</div></div></div>
+      <div class="col-4"><div class="card-nx p-3"><div class="stat-num">{{ n_views }}</div><div class="small text-secondary">Vistas de empresas</div></div></div>
+      <div class="col-4"><div class="card-nx p-3"><div class="stat-num">{{ n_saves }}</div><div class="small text-secondary">Veces guardado</div></div></div>
+    </div>
+
+    {% if invites %}
+    <div class="alert alert-primary d-flex align-items-center gap-2"><i class="bi bi-people-fill"></i>
+      <div class="flex-grow-1">Tienes {{ invites|length }} invitación(es) para unirte a proyectos.</div>
+      <a href="{% url 'projects:invitations' %}" class="btn btn-sm btn-primary">Revisar</a></div>
+    {% endif %}
+
+    {% if interviews %}
+    <div class="card-nx p-3 mb-4"><div class="section-title mb-2">Próximas entrevistas</div>
+      {% for i in interviews %}<a href="{% url 'messaging:conversation' i.conversation_id %}" class="d-flex justify-content-between small py-2 border-bottom text-reset text-decoration-none">
+        <span><i class="bi bi-calendar-event text-primary"></i> {{ i.conversation.company.display_name }} · {{ i.get_mode_display }}</span>
+        <span>{{ i.scheduled_at|date:"d/m/Y H:i" }} <span class="badge bg-light text-dark">{{ i.get_status_display }}</span></span></a>{% endfor %}
+    </div>{% endif %}
+
+    <div class="section-title mb-2">Mis proyectos</div>
+    <div class="row g-3 mb-4">
+      {% for p in my_projects %}<div class="col-md-6">{% include "partials/_project_card.html" %}</div>
+      {% empty %}<div class="col-12"><div class="card-nx empty"><i class="bi bi-folder-plus"></i>Aún no publicas proyectos.<br>
+        <a href="{% url 'projects:create' %}" class="btn btn-primary btn-sm mt-2">Publicar el primero</a></div></div>{% endfor %}
+    </div>
+
+    <div class="row g-4">
+      <div class="col-md-6"><div class="card-nx p-3 h-100"><div class="d-flex justify-content-between"><div class="section-title mb-2">Retos abiertos</div><a href="{% url 'challenges:board' %}" class="small">Ver todos</a></div>
+        {% for c in challenges %}<a href="{% url 'challenges:detail' c.pk %}" class="d-block py-2 border-bottom text-reset text-decoration-none small">
+          <div class="fw-semibold">{{ c.title }}</div><div class="text-secondary">{{ c.company.display_name }} · {{ c.get_modality_display }} · hasta {{ c.deadline|date:"d M" }}</div></a>
+        {% empty %}<div class="small text-secondary">No hay retos abiertos por ahora.</div>{% endfor %}</div></div>
+      <div class="col-md-6"><div class="card-nx p-3 h-100"><div class="d-flex justify-content-between"><div class="section-title mb-2">Mis postulaciones</div><a href="{% url 'challenges:my_applications' %}" class="small">Ver todas</a></div>
+        {% for a in applications %}<div class="d-flex justify-content-between py-2 border-bottom small"><span>{{ a.challenge.title }}</span>
+          <span class="badge {% if a.status == 'accepted' %}bg-success{% elif a.status == 'rejected' %}bg-secondary{% else %}bg-warning text-dark{% endif %}">{{ a.get_status_display }}</span></div>
+        {% empty %}<div class="small text-secondary">Aún no te postulas a ningún reto.</div>{% endfor %}</div></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
