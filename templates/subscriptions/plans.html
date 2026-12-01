@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}nexo Pro{% endblock %}
+{% block title %}SeedLab Pro{% endblock %}
 {% block content %}
 <div class="text-center mb-5">
-  <span class="badge badge-pro rounded-pill px-3 py-2 mb-2"><i class="bi bi-stars"></i> nexo Pro</span>
+  <span class="badge badge-pro rounded-pill px-3 py-2 mb-2"><i class="bi bi-stars"></i> SeedLab Pro</span>
   <h1 class="h2">Encuentra talento validado y soluciones listas</h1>
-  <p class="text-secondary">Los estudiantes siempre usan nexo. gratis. Las empresas eligen cuánto profundizar.</p>
+  <p class="text-secondary">Los estudiantes siempre usan SeedLab. gratis. Las empresas eligen cuánto profundizar.</p>
   {% if current %}<div class="alert alert-success d-inline-block">Ya tienes <b>{{ current.plan.name }}</b> vigente hasta el {{ current.end_date|date:"d/m/Y" }}.</div>{% endif %}
 </div>
 <div class="row g-4 justify-content-center mb-4">

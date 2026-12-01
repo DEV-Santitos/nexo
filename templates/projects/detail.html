@@ -61,7 +61,7 @@
           <h3 class="h6">Línea de tiempo</h3><p>Ideación → Diseño → Desarrollo → Pruebas → Despliegue. Cada etapa con fecha, evidencias y decisiones técnicas…</p>
           <h3 class="h6">Métricas de impacto</h3><p>Reducción de tiempos, usuarios atendidos, costos…</p></div>
         <div class="lock-overlay"><i class="bi bi-lock-fill fs-2 text-primary"></i>
-          <div class="fw-bold mt-2">Contenido exclusivo de nexo Pro</div>
+          <div class="fw-bold mt-2">Contenido exclusivo de SeedLab Pro</div>
           <div class="small text-secondary mb-3">Arquitectura, requerimientos, métricas, documentación y bitácora del desarrollo.</div>
           {% if user.is_company %}<a href="{% url 'subscriptions:plans' %}" class="btn btn-pro">Desbloquear con Pro</a>
           {% else %}<div class="small text-secondary">Visible para el equipo del proyecto y empresas Pro.</div>{% endif %}
@@ -142,7 +142,7 @@
           {% if project.demo_url %}<a href="{{ project.demo_url }}" target="_blank" rel="noopener" class="btn btn-outline-dark btn-sm w-100"><i class="bi bi-box-arrow-up-right"></i> Demo en vivo</a>{% endif %}
           {% if not project.repo_url and not project.demo_url %}<div class="small text-secondary">Sin enlaces.</div>{% endif %}
         {% elif project.links_visibility == 'privado' %}<div class="small text-secondary"><i class="bi bi-lock"></i> El equipo mantiene el código privado.</div>
-        {% else %}<div class="small text-secondary"><i class="bi bi-lock"></i> Repositorio y demo disponibles con nexo Pro.</div>{% endif %}
+        {% else %}<div class="small text-secondary"><i class="bi bi-lock"></i> Repositorio y demo disponibles con SeedLab Pro.</div>{% endif %}
       </div>
 
       <div class="card-nx p-3"><div class="section-title mb-2">Equipo</div>
