@@ -1,0 +1,1603 @@
+From e3899752d28342ac858722425b8947e48f86114d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 30 Nov 2026 19:09:07 -0600
+Subject: [PATCH] =?UTF-8?q?Ajustes=20de=20la=20revisi=C3=B3n=20del=20equip?=
+ =?UTF-8?q?o?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- Ficha técnica obligatoria y declaración de originalidad al publicar proyectos
+- Perfil de estudiante: titular, habilidades, acerca de mí y GitHub obligatorios (registro y edición)
+- Perfil de empresa obligatorio en registro y edición
+- Contacto obligatorio (correo y/o teléfono) en retos
+- Remover postulantes de un reto
+- Retos sin actividad por 30 días se ocultan y archivan (comando archivar_retos)
+- Lugar o enlace obligatorio en entrevistas
+- Chat en vivo con actualización cada 3 s sin recargar
+- Filtro de lenguaje inapropiado en el chat
+- Cláusula de originalidad y antiplagio en términos de uso
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01857LghMFv4qNPHbedpg1bL
+---
+ accounts/forms.py                             |  39 ++-
+ accounts/models.py                            |   9 +-
+ accounts/tests.py                             |   2 +
+ accounts/views.py                             |   5 +-
+ api/views.py                                  |   2 +-
+ challenges/forms.py                           |  20 +-
+ challenges/management/__init__.py             |   0
+ challenges/management/commands/__init__.py    |   0
+ .../management/commands/archivar_retos.py     |  13 +
+ .../migrations/0002_contacto_y_archivado.py   |  42 +++
+ challenges/models.py                          |  44 +++-
+ challenges/tests.py                           |   2 +-
+ challenges/urls.py                            |   1 +
+ challenges/views.py                           |  53 +++-
+ config/settings.py                            |   2 +
+ core/decorators.py                            |  14 +-
+ core/management/commands/seed_demo.py         |   8 +-
+ core/moderation.py                            |  66 +++++
+ core/tests_revision.py                        | 240 ++++++++++++++++++
+ core/testutils.py                             |   8 +-
+ core/validators.py                            |  13 +
+ core/views.py                                 |   3 +-
+ docs/DESPLIEGUE.md                            |  12 +
+ messaging/forms.py                            |  30 ++-
+ messaging/urls.py                             |   1 +
+ messaging/views.py                            |  68 ++++-
+ projects/forms.py                             |  15 ++
+ projects/tests.py                             |   4 +
+ static/js/chat.js                             | 106 ++++++++
+ templates/challenges/applications.html        |   7 +-
+ templates/challenges/detail.html              |  13 +-
+ templates/challenges/form.html                |   5 +
+ templates/challenges/mine.html                |   5 +-
+ templates/core/terms.html                     |  17 +-
+ templates/messaging/conversation.html         |  10 +-
+ templates/projects/detail.html                |   1 +
+ templates/projects/form.html                  |   3 +-
+ 37 files changed, 838 insertions(+), 45 deletions(-)
+ create mode 100644 challenges/management/__init__.py
+ create mode 100644 challenges/management/commands/__init__.py
+ create mode 100644 challenges/management/commands/archivar_retos.py
+ create mode 100644 challenges/migrations/0002_contacto_y_archivado.py
+ create mode 100644 core/moderation.py
+ create mode 100644 core/tests_revision.py
+ create mode 100644 static/js/chat.js
+
+diff --git a/accounts/forms.py b/accounts/forms.py
+index 8327c9f..492783e 100644
+--- a/accounts/forms.py
++++ b/accounts/forms.py
+@@ -4,6 +4,7 @@ from django import forms
+ from django.contrib.auth import authenticate, password_validation
+ 
+ from core.forms import BootstrapFormMixin
++from core.validators import clean_phone
+ 
+ from .models import CompanyProfile, Institution, StudentProfile, User
+ 
+@@ -57,6 +58,11 @@ class CompanyRegisterForm(BootstrapFormMixin, forms.Form):
+     name = forms.CharField(label="Nombre de la empresa o tu nombre", max_length=150)
+     kind = forms.ChoiceField(label="Me registro como", choices=CompanyProfile.Kind.choices)
+     email = forms.EmailField(label="Correo electrónico", help_text="Corporativo o personal.")
++    sector = forms.CharField(label="Giro / sector", max_length=100, widget=forms.TextInput(attrs={"placeholder": "Ej. Software, Comercio, Contabilidad"}))
++    city = forms.CharField(label="Ciudad", max_length=80)
++    contact_phone = forms.CharField(label="Teléfono de contacto", max_length=20, widget=forms.TextInput(attrs={"placeholder": "775 123 4567"}))
++    website = forms.URLField(label="Sitio web o red social", help_text="Si no tienes sitio web, puedes poner tu página de Facebook.")
++    description = forms.CharField(label="Descripción", widget=forms.Textarea(attrs={"rows": 3, "placeholder": "¿A qué se dedica tu empresa o negocio?"}))
+     password1 = forms.CharField(label="Contraseña", widget=forms.PasswordInput, help_text="Mínimo 8 caracteres, no solo números.")
+     password2 = forms.CharField(label="Confirmar contraseña", widget=forms.PasswordInput)
+     accept_terms = forms.BooleanField(
+@@ -70,6 +76,9 @@ class CompanyRegisterForm(BootstrapFormMixin, forms.Form):
+             raise forms.ValidationError("Ya existe una cuenta con este correo.")
+         return email
+ 
++    def clean_contact_phone(self):
++        return clean_phone(self.cleaned_data.get("contact_phone"))
++
+     def clean(self):
+         data = super().clean()
+         p1, p2 = data.get("password1"), data.get("password2")
+@@ -113,18 +122,46 @@ class StudentProfileForm(BootstrapFormMixin, forms.ModelForm):
+         widgets = {"bio": forms.Textarea(attrs={"rows": 4})}
+         help_texts = {"graduated": "Si ya egresaste, conservas tu portafolio con la insignia «Egresado»."}
+ 
++    # Obligatorios tanto al completar el registro como al editar el perfil.
++    REQUIRED = ("full_name", "career", "term", "headline", "skills", "bio", "github_url")
++
+     def __init__(self, *args, **kwargs):
+         super().__init__(*args, **kwargs)
+-        for f in ("full_name", "career", "term"):
++        for f in self.REQUIRED:
+             self.fields[f].required = True
+         self.fields["term"].widget.attrs.update({"min": 1, "max": 12})
++        self.fields["github_url"].widget.attrs.setdefault("placeholder", "https://github.com/tu-usuario")
++
++    def clean_github_url(self):
++        url = (self.cleaned_data.get("github_url") or "").strip()
++        if "github.com/" not in url.lower() or url.lower().rstrip("/").endswith("github.com"):
++            raise forms.ValidationError("Pon el enlace a tu perfil de GitHub, por ejemplo https://github.com/tu-usuario")
++        return url
++
++    def clean_skills(self):
++        skills = [s.strip() for s in (self.cleaned_data.get("skills") or "").split(",") if s.strip()]
++        if not skills:
++            raise forms.ValidationError("Escribe al menos una habilidad técnica.")
++        return ", ".join(skills)
+ 
+ 
+ class CompanyProfileForm(BootstrapFormMixin, forms.ModelForm):
++    # Todos obligatorios (el logo es opcional).
++    REQUIRED = ("name", "kind", "sector", "city", "website", "contact_phone", "description")
++
+     class Meta:
+         model = CompanyProfile
+         fields = ["name", "kind", "logo", "sector", "city", "website", "contact_phone", "description"]
+         widgets = {"description": forms.Textarea(attrs={"rows": 4})}
++        labels = {"website": "Sitio web o red social"}
++
++    def __init__(self, *args, **kwargs):
++        super().__init__(*args, **kwargs)
++        for f in self.REQUIRED:
++            self.fields[f].required = True
++
++    def clean_contact_phone(self):
++        return clean_phone(self.cleaned_data.get("contact_phone"))
+ 
+ 
+ class CompanyVerificationForm(BootstrapFormMixin, forms.ModelForm):
+diff --git a/accounts/models.py b/accounts/models.py
+index 936f132..d8f149c 100644
+--- a/accounts/models.py
++++ b/accounts/models.py
+@@ -176,7 +176,10 @@ class StudentProfile(models.Model):
+ 
+     @property
+     def is_complete(self):
+-        return bool(self.full_name and self.career_id and self.term)
++        return bool(
++            self.full_name and self.career_id and self.term
++            and self.headline and self.skills and self.bio and self.github_url
++        )
+ 
+     @property
+     def badge(self):
+@@ -228,6 +231,10 @@ class CompanyProfile(models.Model):
+     def is_verified(self):
+         return self.verification_status == self.Verification.VERIFIED
+ 
++    @property
++    def is_complete(self):
++        return all([self.name, self.sector, self.city, self.website, self.contact_phone, self.description])
++
+ 
+ class EmailCode(models.Model):
+     """Código de 6 dígitos enviado por correo (simulado) para entrar o verificar."""
+diff --git a/accounts/tests.py b/accounts/tests.py
+index 2bc1dce..931eddd 100644
+--- a/accounts/tests.py
++++ b/accounts/tests.py
+@@ -77,6 +77,8 @@ class CompanyAccessTests(TestCase):
+     def test_registro_y_confirmacion_de_correo(self):
+         r = self.client.post(reverse("accounts:company_register"), {
+             "name": "Mi Pyme", "kind": "negocio", "email": "pyme@correo.com",
++            "sector": "Comercio", "city": "Tulancingo", "contact_phone": "775 123 4567",
++            "website": "https://facebook.com/mipyme", "description": "Tienda de abarrotes.",
+             "password1": PASSWORD, "password2": PASSWORD, "accept_terms": "on",
+         })
+         self.assertRedirects(r, reverse("accounts:company_verify"))
+diff --git a/accounts/views.py b/accounts/views.py
+index c152084..04d96b4 100644
+--- a/accounts/views.py
++++ b/accounts/views.py
+@@ -131,7 +131,10 @@ def company_register(request):
+         d = form.cleaned_data
+         with transaction.atomic():
+             user = User.objects.create_user(email=d["email"], password=d["password1"], role=User.Role.COMPANY)
+-            CompanyProfile.objects.create(user=user, name=d["name"], kind=d["kind"])
++            CompanyProfile.objects.create(
++                user=user, name=d["name"], kind=d["kind"], sector=d["sector"], city=d["city"],
++                contact_phone=d["contact_phone"], website=d["website"], description=d["description"],
++            )
+         _send_code(user.email, EmailCode.Purpose.COMPANY_VERIFY)
+         login(request, user, backend=BACKEND)
+         log_activity(request, "registro_empresa", user.email)
+diff --git a/api/views.py b/api/views.py
+index 4103149..0c51327 100644
+--- a/api/views.py
++++ b/api/views.py
+@@ -30,7 +30,7 @@ class ProjectViewSet(viewsets.ReadOnlyModelViewSet):
+ 
+ class ChallengeViewSet(viewsets.ReadOnlyModelViewSet):
+     serializer_class = ChallengeSerializer
+-    queryset = Challenge.objects.filter(status="open").select_related("company__company_profile")
++    queryset = Challenge.objects.filter(status="open", archived_at__isnull=True).select_related("company__company_profile")
+ 
+ 
+ @api_view(["GET"])
+diff --git a/challenges/forms.py b/challenges/forms.py
+index 42db392..b9d812f 100644
+--- a/challenges/forms.py
++++ b/challenges/forms.py
+@@ -3,6 +3,7 @@ from django.utils import timezone
+ 
+ from accounts.models import User
+ from core.forms import BootstrapFormMixin
++from core.validators import clean_phone
+ from projects.models import Project
+ 
+ from .models import Application, Challenge
+@@ -11,7 +12,12 @@ from .models import Application, Challenge
+ class ChallengeForm(BootstrapFormMixin, forms.ModelForm):
+     class Meta:
+         model = Challenge
+-        fields = ["title", "modality", "description", "objectives", "skills_required", "team_size", "deadline"]
++        fields = ["title", "modality", "description", "objectives", "skills_required", "team_size", "deadline",
++                  "contact_email", "contact_phone"]
++        help_texts = {
++            "contact_email": "Correo al que los estudiantes pueden escribir sobre este reto.",
++            "contact_phone": "Teléfono o WhatsApp para dudas del reto.",
++        }
+         widgets = {
+             "description": forms.Textarea(attrs={"rows": 4, "placeholder": "Ej. Necesitamos un sistema de inventario para nuestra tienda…"}),
+             "objectives": forms.Textarea(attrs={"rows": 3}),
+@@ -30,6 +36,18 @@ class ChallengeForm(BootstrapFormMixin, forms.ModelForm):
+             raise forms.ValidationError("El equipo debe ser de 1 a 10 personas.")
+         return size
+ 
++    def clean_contact_phone(self):
++        phone = (self.cleaned_data.get("contact_phone") or "").strip()
++        return clean_phone(phone) if phone else ""
++
++    def clean(self):
++        data = super().clean()
++        if not data.get("contact_email") and not data.get("contact_phone") and "contact_phone" not in self.errors:
++            msg = "Agrega al menos un medio de contacto: correo y/o teléfono."
++            self.add_error("contact_email", msg)
++            self.add_error("contact_phone", msg)
++        return data
++
+ 
+ class ChallengeFilterForm(BootstrapFormMixin, forms.Form):
+     q = forms.CharField(required=False, label="Buscar", widget=forms.TextInput(attrs={"placeholder": "Palabra clave o habilidad…"}))
+diff --git a/challenges/management/__init__.py b/challenges/management/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/challenges/management/commands/__init__.py b/challenges/management/commands/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/challenges/management/commands/archivar_retos.py b/challenges/management/commands/archivar_retos.py
+new file mode 100644
+index 0000000..8b78407
+--- /dev/null
++++ b/challenges/management/commands/archivar_retos.py
+@@ -0,0 +1,13 @@
++from django.conf import settings
++from django.core.management.base import BaseCommand
++
++from challenges.models import Challenge
++
++
++class Command(BaseCommand):
++    help = "Oculta y archiva los retos que llevan 30 días sin actividad (programarlo una vez al día)."
++
++    def handle(self, *args, **options):
++        n = Challenge.archive_inactive()
++        days = settings.NEXO["CHALLENGE_INACTIVE_DAYS"]
++        self.stdout.write(self.style.SUCCESS(f"{n} reto(s) archivado(s) por {days} días sin actividad."))
+diff --git a/challenges/migrations/0002_contacto_y_archivado.py b/challenges/migrations/0002_contacto_y_archivado.py
+new file mode 100644
+index 0000000..e22dbbe
+--- /dev/null
++++ b/challenges/migrations/0002_contacto_y_archivado.py
+@@ -0,0 +1,42 @@
++# Generated by Django 5.1.15 on 2026-12-01 01:04
++
++import django.utils.timezone
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++
++    dependencies = [
++        ("challenges", "0001_initial"),
++    ]
++
++    operations = [
++        migrations.AddField(
++            model_name="challenge",
++            name="archived_at",
++            field=models.DateTimeField(
++                blank=True, null=True, verbose_name="archivado el"
++            ),
++        ),
++        migrations.AddField(
++            model_name="challenge",
++            name="contact_email",
++            field=models.EmailField(
++                blank=True, max_length=254, verbose_name="correo de contacto"
++            ),
++        ),
++        migrations.AddField(
++            model_name="challenge",
++            name="contact_phone",
++            field=models.CharField(
++                blank=True, max_length=20, verbose_name="teléfono de contacto"
++            ),
++        ),
++        migrations.AddField(
++            model_name="challenge",
++            name="last_activity_at",
++            field=models.DateTimeField(
++                default=django.utils.timezone.now, verbose_name="última actividad"
++            ),
++        ),
++    ]
+diff --git a/challenges/models.py b/challenges/models.py
+index ee41c37..7463728 100644
+--- a/challenges/models.py
++++ b/challenges/models.py
+@@ -1,3 +1,5 @@
++from datetime import timedelta
++
+ from django.conf import settings
+ from django.db import models
+ from django.urls import reverse
+@@ -28,6 +30,12 @@ class Challenge(models.Model):
+     deadline = models.DateField("fecha límite de postulación")
+     status = models.CharField(max_length=8, choices=Status.choices, default=Status.OPEN)
+     is_free = models.BooleanField("publicado con el reto gratuito", default=False)
++    # Contacto de la empresa para este reto: correo y/o teléfono (al menos uno es obligatorio).
++    contact_email = models.EmailField("correo de contacto", blank=True)
++    contact_phone = models.CharField("teléfono de contacto", max_length=20, blank=True)
++    # Archivado automático por inactividad (se oculta del tablón, no se borra).
++    last_activity_at = models.DateTimeField("última actividad", default=timezone.now)
++    archived_at = models.DateTimeField("archivado el", null=True, blank=True)
+     created_at = models.DateTimeField(auto_now_add=True)
+ 
+     class Meta:
+@@ -47,7 +55,41 @@ class Challenge(models.Model):
+ 
+     @property
+     def is_accepting(self):
+-        return self.status == self.Status.OPEN and self.deadline >= timezone.localdate()
++        return self.status == self.Status.OPEN and not self.archived_at and self.deadline >= timezone.localdate()
++
++    @property
++    def is_archived(self):
++        return self.archived_at is not None
++
++    @property
++    def archives_on(self):
++        """Fecha en la que se archivará si sigue sin actividad."""
++        return self.last_activity_at + timedelta(days=settings.NEXO["CHALLENGE_INACTIVE_DAYS"])
++
++    def touch(self):
++        """Registra actividad (edición, postulación, revisión) y reinicia el contador de 30 días."""
++        self.last_activity_at = timezone.now()
++        Challenge.objects.filter(pk=self.pk).update(last_activity_at=self.last_activity_at)
++
++    @classmethod
++    def archive_inactive(cls):
++        """Oculta y archiva los retos que llevan 30 días sin actividad. Devuelve cuántos archivó."""
++        from notifications.utils import notify  # evita import circular
++
++        cutoff = timezone.now() - timedelta(days=settings.NEXO["CHALLENGE_INACTIVE_DAYS"])
++        stale = list(cls.objects.filter(archived_at__isnull=True, last_activity_at__lt=cutoff).select_related("company"))
++        now = timezone.now()
++        for c in stale:
++            c.archived_at = now
++            c.status = cls.Status.CLOSED
++            c.save(update_fields=["archived_at", "status"])
++            notify(
++                c.company, "application",
++                f"Tu reto «{c.title[:80]}» se archivó por {settings.NEXO['CHALLENGE_INACTIVE_DAYS']} días sin actividad. "
++                "Puedes reactivarlo desde «Mis retos».",
++                reverse("challenges:mine"),
++            )
++        return len(stale)
+ 
+ 
+ class Application(models.Model):
+diff --git a/challenges/tests.py b/challenges/tests.py
+index 83e08c5..2f16a70 100644
+--- a/challenges/tests.py
++++ b/challenges/tests.py
+@@ -12,7 +12,7 @@ from .models import Application, Challenge
+ 
+ def challenge_data(**kw):
+     d = {"title": "Inventario", "modality": "integradora", "description": "d", "objectives": "o",
+-         "skills_required": "Django", "team_size": 3, "deadline": (timezone.localdate() + timedelta(days=10)).isoformat()}
++         "skills_required": "Django", "team_size": 3, "contact_email": "retos@empresa.test", "deadline": (timezone.localdate() + timedelta(days=10)).isoformat()}
+     d.update(kw)
+     return d
+ 
+diff --git a/challenges/urls.py b/challenges/urls.py
+index 3096dd2..ad21f16 100644
+--- a/challenges/urls.py
++++ b/challenges/urls.py
+@@ -13,5 +13,6 @@ urlpatterns = [
+     path("<int:pk>/editar/", views.edit, name="edit"),
+     path("<int:pk>/estado/", views.toggle_status, name="toggle_status"),
+     path("<int:pk>/postulaciones/", views.applications, name="applications"),
++    path("<int:pk>/postulaciones/<int:app_pk>/remover/", views.remove_application, name="remove_application"),
+     path("<int:pk>/postularme/", views.apply, name="apply"),
+ ]
+diff --git a/challenges/views.py b/challenges/views.py
+index b5dadc9..a81cc3b 100644
+--- a/challenges/views.py
++++ b/challenges/views.py
+@@ -1,5 +1,6 @@
+ from django.contrib import messages
+ from django.db.models import Count, Q
++from django.utils import timezone
+ from django.shortcuts import get_object_or_404, redirect, render
+ from django.urls import reverse
+ from django.views.decorators.http import require_POST
+@@ -21,8 +22,10 @@ def can_publish(user):
+ @member_required
+ def board(request):
+     form = ChallengeFilterForm(request.GET or None)
++    Challenge.archive_inactive()
+     show_closed = request.GET.get("cerrados") == "1"
+-    qs = Challenge.objects.select_related("company__company_profile").annotate(n_apps=Count("applications"))
++    qs = (Challenge.objects.filter(archived_at__isnull=True)
++          .select_related("company__company_profile").annotate(n_apps=Count("applications")))
+     if not show_closed:
+         qs = qs.filter(status=Challenge.Status.OPEN)
+     if form.is_valid():
+@@ -39,7 +42,12 @@ def board(request):
+ 
+ @member_required
+ def detail(request, pk):
++    Challenge.archive_inactive()
+     challenge = get_object_or_404(Challenge.objects.select_related("company__company_profile"), pk=pk)
++    is_owner = challenge.company_id == request.user.id
++    if challenge.is_archived and not is_owner:
++        messages.info(request, "Este reto fue archivado por inactividad y ya no está disponible.")
++        return redirect("challenges:board")
+     my_application = None
+     if request.user.is_student:
+         my_application = Application.objects.filter(challenge=challenge).filter(
+@@ -47,7 +55,7 @@ def detail(request, pk):
+         ).distinct().first()
+     return render(request, "challenges/detail.html", {
+         "challenge": challenge, "my_application": my_application,
+-        "is_owner": challenge.company_id == request.user.id,
++        "is_owner": is_owner,
+         "n_apps": challenge.applications.count(),
+     })
+ 
+@@ -58,7 +66,10 @@ def create(request):
+         messages.info(request, "Ya usaste tu reto gratuito. Con nexo Pro publicas retos ilimitados.")
+         return redirect("subscriptions:plans")
+     is_free = not has_premium(request.user)
+-    form = ChallengeForm(request.POST or None)
++    profile = request.user.company_profile
++    form = ChallengeForm(request.POST or None, initial={
++        "contact_email": request.user.email, "contact_phone": profile.contact_phone,
++    })
+     if request.method == "POST" and form.is_valid():
+         challenge = form.save(commit=False)
+         challenge.company = request.user
+@@ -76,6 +87,7 @@ def edit(request, pk):
+     form = ChallengeForm(request.POST or None, instance=challenge)
+     if request.method == "POST" and form.is_valid():
+         form.save()
++        challenge.touch()
+         messages.success(request, "Reto actualizado.")
+         return redirect("challenges:detail", pk=pk)
+     return render(request, "challenges/form.html", {"form": form, "challenge": challenge, "creating": False})
+@@ -85,14 +97,23 @@ def edit(request, pk):
+ @require_POST
+ def toggle_status(request, pk):
+     challenge = get_object_or_404(Challenge, pk=pk, company=request.user)
+-    challenge.status = Challenge.Status.CLOSED if challenge.status == Challenge.Status.OPEN else Challenge.Status.OPEN
+-    challenge.save(update_fields=["status"])
+-    messages.info(request, f"Reto {challenge.get_status_display().lower()}.")
++    if challenge.is_archived or challenge.status == Challenge.Status.CLOSED:
++        # Reabrir (o reactivar un reto archivado) reinicia el contador de inactividad.
++        challenge.status = Challenge.Status.OPEN
++        challenge.archived_at = None
++        challenge.last_activity_at = timezone.now()
++        msg = "Reto reactivado. Vuelve a aparecer en el tablón."
++    else:
++        challenge.status = Challenge.Status.CLOSED
++        msg = "Reto cerrado."
++    challenge.save(update_fields=["status", "archived_at", "last_activity_at"])
++    messages.info(request, msg)
+     return redirect("challenges:detail", pk=pk)
+ 
+ 
+ @company_required
+ def mine(request):
++    Challenge.archive_inactive()
+     challenges = request.user.challenges.annotate(
+         n_apps=Count("applications"),
+         n_pending=Count("applications", filter=Q(applications__status=Application.Status.PENDING)),
+@@ -111,6 +132,7 @@ def applications(request, pk):
+             app.status = Application.Status.ACCEPTED if accepted else Application.Status.REJECTED
+             app.company_note = form.cleaned_data["note"]
+             app.save(update_fields=["status", "company_note"])
++            challenge.touch()
+             msg = (f"¡Tu equipo fue seleccionado para el reto «{challenge.title}»!" if accepted
+                    else f"Tu postulación a «{challenge.title}» no fue seleccionada esta vez.")
+             for student in [app.student, *app.team.all()]:
+@@ -124,6 +146,24 @@ def applications(request, pk):
+     return render(request, "challenges/applications.html", {"challenge": challenge, "apps": apps})
+ 
+ 
++@company_required
++@require_POST
++def remove_application(request, pk, app_pk):
++    """La empresa quita a un postulante (o equipo) de su reto."""
++    challenge = get_object_or_404(Challenge, pk=pk, company=request.user)
++    app = get_object_or_404(Application, pk=app_pk, challenge=challenge)
++    students = [app.student, *app.team.all()]
++    name = app.student.display_name
++    app.delete()
++    challenge.touch()
++    for student in students:
++        notify(student, "application", f"Tu postulación a «{challenge.title[:80]}» fue retirada por la empresa.",
++               reverse("challenges:my_applications"))
++    log_activity(request, "postulacion_removida", challenge.title)
++    messages.success(request, f"Se removió la postulación de {name}.")
++    return redirect("challenges:applications", pk=pk)
++
++
+ @student_required
+ def apply(request, pk):
+     challenge = get_object_or_404(Challenge, pk=pk)
+@@ -141,6 +181,7 @@ def apply(request, pk):
+         app.student = request.user
+         app.save()
+         app.team.set(form.team_users)
++        challenge.touch()
+         for mate in form.team_users:
+             notify(mate, "application", f"{request.user.display_name} te incluyó en su postulación a «{challenge.title}».", reverse("challenges:my_applications"))
+         notify(challenge.company, "application", f"Nueva postulación de {request.user.display_name} a «{challenge.title}».", reverse("challenges:applications", args=[pk]))
+diff --git a/config/settings.py b/config/settings.py
+index 5fe30a1..7eeb667 100644
+--- a/config/settings.py
++++ b/config/settings.py
+@@ -141,6 +141,8 @@ NEXO = {
+     "MAX_DOC_MB": 10,
+     "MAX_GALLERY_IMAGES": 8,
+     "PAGE_SIZE": 9,
++    "CHALLENGE_INACTIVE_DAYS": 30,  # retos sin actividad se ocultan y archivan
++    "CHAT_POLL_SECONDS": 3,         # cada cuánto el chat busca mensajes nuevos
+ }
+ 
+ # --- API REST (Django REST Framework + JWT) ----------------------------------
+diff --git a/core/decorators.py b/core/decorators.py
+index 2f0a048..8b4ddb8 100644
+--- a/core/decorators.py
++++ b/core/decorators.py
+@@ -19,9 +19,17 @@ def _account_gate(request):
+         if profile.needs_revalidation:
+             messages.warning(request, "Han pasado más de 6 meses desde tu verificación. Confirma que sigues siendo alumno.")
+             return redirect("accounts:revalidate")
+-    elif user.is_company and not user.email_verified:
+-        messages.info(request, "Primero confirma tu correo con el código que te enviamos.")
+-        return redirect("accounts:company_verify")
++        if not profile.is_complete:
++            messages.info(request, "Completa los campos obligatorios de tu perfil para continuar.")
++            return redirect("accounts:profile_edit")
++    elif user.is_company:
++        if not user.email_verified:
++            messages.info(request, "Primero confirma tu correo con el código que te enviamos.")
++            return redirect("accounts:company_verify")
++        profile = getattr(user, "company_profile", None)
++        if profile is not None and not profile.is_complete:
++            messages.info(request, "Completa los datos obligatorios de tu empresa para continuar.")
++            return redirect("accounts:profile_edit")
+     return None
+ 
+ 
+diff --git a/core/management/commands/seed_demo.py b/core/management/commands/seed_demo.py
+index 8403080..b8c8ba4 100644
+--- a/core/management/commands/seed_demo.py
++++ b/core/management/commands/seed_demo.py
+@@ -183,7 +183,7 @@ class Command(BaseCommand):
+             StudentProfile.objects.create(
+                 user=u, full_name=name, institution=inst[short], career=careers[career_idx], term=term,
+                 headline=headline, skills=skills, bio=bio, verified_at=now - timedelta(days=random.randint(1, 60)),
+-                github_url="https://github.com/", phone="7751234567",
++                github_url="https://github.com/" + email.split("@")[0].replace(".", "-"), phone="7751234567",
+             )
+             students.append(u)
+ 
+@@ -191,13 +191,13 @@ class Command(BaseCommand):
+         free_co = User.objects.create_user("empresa@demo.com", PASSWORD_COMPANY, role=User.Role.COMPANY, email_verified=True)
+         CompanyProfile.objects.create(
+             user=free_co, name="Tecnologías del Valle", kind="empresa", sector="Desarrollo de software", city="Tulancingo, Hgo.",
+-            website="https://example.com", description="Consultora de software para pymes de la región. Buscamos talento joven para proyectos web y móviles.",
++            website="https://example.com", contact_phone="7751002030", description="Consultora de software para pymes de la región. Buscamos talento joven para proyectos web y móviles.",
+             rfc="TVA200101AB1", verification_status="verified", verified_at=now,
+         )
+         pro_co = User.objects.create_user("pro@demo.com", PASSWORD_COMPANY, role=User.Role.COMPANY, email_verified=True)
+         CompanyProfile.objects.create(
+             user=pro_co, name="Grupo Industrial Hidalgo", kind="empresa", sector="Manufactura y logística", city="Pachuca, Hgo.",
+-            website="https://example.org", description="Empresa de logística con flotilla de 120 unidades. Invertimos en soluciones de IoT y automatización.",
++            website="https://example.org", contact_phone="7717004050", description="Empresa de logística con flotilla de 120 unidades. Invertimos en soluciones de IoT y automatización.",
+             rfc="GIH150505XY9", verification_status="verified", verified_at=now,
+         )
+         activate_plan(pro_co, Plan.objects.get(slug="anual"), "Contratación")
+@@ -248,12 +248,14 @@ class Command(BaseCommand):
+             description="Necesitamos un tablero web que muestre la ubicación de nuestras 120 unidades y alerte desvíos de ruta.",
+             objectives="Prototipo funcional con mapa, historial de rutas y alertas por geocerca.",
+             skills_required="Python, Django, JavaScript, Mapas, PostgreSQL",
++            contact_email="pro@demo.com", contact_phone="7717004050",
+         )
+         Challenge.objects.create(
+             company=pro_co, title="Sistema de inventario para almacén", modality="integradora", team_size=4, deadline=deadline + timedelta(days=15),
+             description="Control de entradas y salidas de refacciones con lectura de códigos de barras desde el celular.",
+             objectives="App web responsiva con reportes de existencias y alertas de stock mínimo.",
+             skills_required="Django, Bootstrap, SQL, JavaScript",
++            contact_email="pro@demo.com",
+         )
+         app = Application.objects.create(challenge=c1, student=students[0],
+                                           proposal="Proponemos usar SADE como base: ya tenemos la parte de geolocalización y la API.",
+diff --git a/core/moderation.py b/core/moderation.py
+new file mode 100644
+index 0000000..682721b
+--- /dev/null
++++ b/core/moderation.py
+@@ -0,0 +1,66 @@
++"""Filtro de lenguaje inapropiado para el chat (y otros textos libres).
++
++Normaliza el texto (minúsculas, sin acentos, sin «leetspeak» y sin letras
++repetidas) y busca palabras ofensivas completas, para no bloquear palabras
++normales como «computadora» o «disputa».
++"""
++import re
++import unicodedata
++
++from django.core.exceptions import ValidationError
++
++# Palabras completas prohibidas (ya normalizadas: sin acentos y en minúsculas).
++BLOCKED_WORDS = {
++    "puta", "putas", "puto", "putos", "putita", "putito", "putisima", "putamadre", "hijueputa", "hdp", "ptm",
++    "verga", "vergas", "vergazo", "culero", "culera", "culeros", "culeras", "culo", "culos",
++    "mierda", "mierdas", "cabron", "cabrona", "cabrones", "cabronas",
++    "pendejo", "pendeja", "pendejos", "pendejas", "pendejada", "pendejadas",
++    "chingar", "chingada", "chingado", "chingadera", "chingaderas", "chingas", "chingues", "chinguen",
++    "chingon", "chingona", "chinga", "chingate", "chingatumadre",
++    "joto", "jotos", "maricon", "maricones", "marica",
++    "pinche", "pinches", "ojete", "ojetes", "mamon", "mamona", "mamones", "mamadas",
++    "idiota", "idiotas", "imbecil", "imbeciles", "estupido", "estupida", "estupidos", "estupidas",
++    "pendejear", "alv", "nmms", "nmames", "carajo", "gilipollas", "malparido", "malparida",
++    "zorra", "perra", "perras", "retrasado", "retrasada", "subnormal", "naco", "naca",
++}
++
++# Raíces: cualquier palabra que EMPIECE así se bloquea (elegidas para no chocar con palabras normales).
++BLOCKED_STEMS = ("pendej", "chingad", "hijodeput", "hijueput", "putamad", "malparid", "culer")
++
++_LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s"})
++
++
++def _normalize(text):
++    text = unicodedata.normalize("NFKD", text.lower())
++    text = "".join(ch for ch in text if not unicodedata.combining(ch))
++    return text.translate(_LEET)
++
++
++def _collapse(word):
++    # «pendejooo» → «pendejo»
++    return re.sub(r"(.)\1+", r"\1", word)
++
++
++def find_bad_words(text):
++    """Devuelve la lista de palabras inapropiadas encontradas en el texto."""
++    found = []
++    norm = _normalize(text or "")
++    words = re.findall(r"[a-zñ]+", norm)
++    # También revisa palabras escritas con separadores: «p.u.t.a», «p u t a»
++    joined = re.sub(r"(?<=\b[a-zñ])[\s.\-_*]+(?=[a-zñ]\b)", "", norm)
++    words += [w for w in re.findall(r"[a-zñ]+", joined) if w not in words]
++    for w in words:
++        for candidate in (w, _collapse(w)):
++            if candidate in BLOCKED_WORDS or candidate.startswith(BLOCKED_STEMS):
++                found.append(w)
++                break
++    return found
++
++
++def validate_clean_language(text):
++    """Validador para formularios: rechaza el texto si tiene lenguaje inapropiado."""
++    if find_bad_words(text):
++        raise ValidationError(
++            "Tu mensaje contiene lenguaje inapropiado. Mantén una comunicación respetuosa y profesional."
++        )
++    return text
+diff --git a/core/tests_revision.py b/core/tests_revision.py
+new file mode 100644
+index 0000000..64a02e9
+--- /dev/null
++++ b/core/tests_revision.py
+@@ -0,0 +1,240 @@
++"""Pruebas de los ajustes de la revisión del equipo (campos obligatorios, chat en vivo, retos, moderación)."""
++import tempfile
++from datetime import timedelta
++
++from django.core.files.uploadedfile import SimpleUploadedFile
++from django.test import TestCase, override_settings
++from django.urls import reverse
++from django.utils import timezone
++
++from accounts.models import StudentProfile
++from challenges.models import Application, Challenge
++from core.moderation import find_bad_words
++from core.testutils import base_data, make_company, make_project, make_student
++from messaging.models import Conversation, Interview, Message
++from notifications.models import Notification
++from projects.models import Project
++
++TMP_MEDIA = override_settings(MEDIA_ROOT=tempfile.mkdtemp())
++
++
++def project_data(cat, **kw):
++    d = {
++        "title": "Nuevo", "category": cat.pk, "status": "prototipo", "summary": "Resumen",
++        "problem": "p", "objective": "o", "justification": "j", "technologies": "Django",
++        "technical_visibility": "premium", "links_visibility": "premium", "is_published": "on", "my_role": "backend",
++        "architecture": "MVT", "technical_requirements": "Python", "impact_metrics": "40%", "documentation": "Manual",
++        "repo_url": "https://github.com/a/b", "demo_url": "https://demo.test", "accept_originality": "on",
++        "documentation_file": SimpleUploadedFile("doc.pdf", b"%PDF-1.4 demo", content_type="application/pdf"),
++    }
++    d.update(kw)
++    return {k: v for k, v in d.items() if v is not None}
++
++
++def challenge_post(**kw):
++    d = {"title": "Inventario", "modality": "integradora", "description": "d", "objectives": "o",
++         "skills_required": "Django", "team_size": 3, "deadline": (timezone.localdate() + timedelta(days=10)).isoformat(),
++         "contact_email": "retos@empresa.test", "contact_phone": ""}
++    d.update(kw)
++    return d
++
++
++@TMP_MEDIA
++class FichaTecnicaObligatoriaTests(TestCase):
++    """Punto 1 y 4: ficha técnica obligatoria y declaración de originalidad."""
++
++    def setUp(self):
++        _, _, self.cat = base_data()
++        self.student = make_student()
++        self.client.force_login(self.student)
++
++    def test_faltan_campos_de_ficha_tecnica(self):
++        r = self.client.post(reverse("projects:create"), project_data(self.cat, architecture=None, demo_url=None, documentation_file=None))
++        self.assertFalse(Project.objects.filter(title="Nuevo").exists())
++        form = r.context["form"]
++        for f in ("architecture", "demo_url", "documentation_file"):
++            self.assertIn(f, form.errors)
++
++    def test_debe_aceptar_originalidad(self):
++        self.client.post(reverse("projects:create"), project_data(self.cat, accept_originality=None))
++        self.assertFalse(Project.objects.filter(title="Nuevo").exists())
++
++    def test_publica_con_todo_completo(self):
++        self.client.post(reverse("projects:create"), project_data(self.cat))
++        self.assertTrue(Project.objects.filter(title="Nuevo").exists())
++
++
++class PerfilEstudianteObligatorioTests(TestCase):
++    """Punto 2: titular, habilidades, acerca de mí y GitHub obligatorios (registro y edición)."""
++
++    def setUp(self):
++        base_data()
++        self.student = make_student()
++
++    def test_perfil_incompleto_no_puede_entrar_a_la_plataforma(self):
++        StudentProfile.objects.filter(user=self.student).update(github_url="", headline="")
++        self.client.force_login(self.student)
++        self.assertRedirects(self.client.get(reverse("projects:feed")), reverse("accounts:profile_edit"))
++
++    def test_editar_perfil_exige_los_campos(self):
++        self.client.force_login(self.student)
++        p = self.student.student_profile
++        r = self.client.post(reverse("accounts:profile_edit"), {
++            "full_name": p.full_name, "career": p.career_id, "term_type": "cuatrimestre", "term": 4,
++            "headline": "", "skills": "", "bio": "", "github_url": "https://gitlab.com/yo",
++        })
++        for f in ("headline", "skills", "bio", "github_url"):
++            self.assertIn(f, r.context["form"].errors)
++
++
++class PerfilEmpresaObligatorioTests(TestCase):
++    """Punto 5: datos de empresa obligatorios en registro y edición."""
++
++    def setUp(self):
++        base_data()
++
++    def test_registro_sin_datos_de_empresa_falla(self):
++        r = self.client.post(reverse("accounts:company_register"), {
++            "name": "X", "kind": "empresa", "email": "x@x.com", "password1": "ClaveSegura123!",
++            "password2": "ClaveSegura123!", "accept_terms": "on",
++        })
++        self.assertEqual(r.status_code, 200)
++        for f in ("sector", "city", "contact_phone", "website", "description"):
++            self.assertIn(f, r.context["form"].errors)
++
++    def test_editar_exige_campos_y_telefono_valido(self):
++        co = make_company()
++        self.client.force_login(co)
++        r = self.client.post(reverse("accounts:profile_edit"), {"name": "Empresa", "kind": "empresa", "contact_phone": "123"})
++        errors = r.context["form"].errors
++        for f in ("sector", "city", "website", "description", "contact_phone"):
++            self.assertIn(f, errors)
++
++
++class RetosTests(TestCase):
++    """Puntos 6, 7 y 8."""
++
++    def setUp(self):
++        base_data()
++        self.co = make_company()
++        self.client.force_login(self.co)
++
++    def test_contacto_obligatorio(self):
++        r = self.client.post(reverse("challenges:create"), challenge_post(contact_email="", contact_phone=""))
++        self.assertContains(r, "al menos un medio de contacto")
++        self.assertFalse(Challenge.objects.exists())
++
++    def test_solo_telefono_es_valido(self):
++        self.client.post(reverse("challenges:create"), challenge_post(contact_email="", contact_phone="775 123 4567"))
++        self.assertEqual(Challenge.objects.get().contact_phone, "775 123 4567")
++
++    def _challenge(self):
++        return Challenge.objects.create(company=self.co, title="Inventario Zeta", description="d", objectives="o", skills_required="Django",
++                                        modality="integradora", deadline=timezone.localdate() + timedelta(days=20),
++                                        contact_email="a@a.com")
++
++    def test_remover_postulante(self):
++        ch = self._challenge()
++        s = make_student()
++        app = Application.objects.create(challenge=ch, student=s, proposal="x")
++        r = self.client.post(reverse("challenges:remove_application", args=[ch.pk, app.pk]))
++        self.assertRedirects(r, reverse("challenges:applications", args=[ch.pk]))
++        self.assertFalse(Application.objects.exists())
++        self.assertTrue(Notification.objects.filter(recipient=s, message__contains="retirada").exists())
++
++    def test_otra_empresa_no_puede_remover(self):
++        ch = self._challenge()
++        app = Application.objects.create(challenge=ch, student=make_student(), proposal="x")
++        self.client.force_login(make_company("otra@test.com"))
++        r = self.client.post(reverse("challenges:remove_application", args=[ch.pk, app.pk]))
++        self.assertEqual(r.status_code, 404)
++        self.assertTrue(Application.objects.exists())
++
++    def test_archiva_tras_30_dias_sin_actividad_y_se_puede_reactivar(self):
++        ch = self._challenge()
++        Challenge.objects.filter(pk=ch.pk).update(last_activity_at=timezone.now() - timedelta(days=31))
++        student = make_student()
++        self.client.force_login(student)
++        r = self.client.get(reverse("challenges:board"))
++        self.assertNotContains(r, "Inventario Zeta")
++        ch.refresh_from_db()
++        self.assertTrue(ch.is_archived)
++        self.assertEqual(ch.status, "closed")
++        self.assertRedirects(self.client.get(ch.get_absolute_url()), reverse("challenges:board"))
++        # La empresa lo ve en «Mis retos» y lo reactiva
++        self.client.force_login(self.co)
++        self.assertContains(self.client.get(reverse("challenges:mine")), "Archivado")
++        self.client.post(reverse("challenges:toggle_status", args=[ch.pk]))
++        ch.refresh_from_db()
++        self.assertFalse(ch.is_archived)
++        self.assertTrue(ch.is_accepting)
++
++    def test_actividad_reciente_no_archiva(self):
++        ch = self._challenge()
++        Challenge.objects.filter(pk=ch.pk).update(last_activity_at=timezone.now() - timedelta(days=29))
++        self.assertEqual(Challenge.archive_inactive(), 0)
++
++    def test_postulacion_reinicia_el_contador(self):
++        ch = self._challenge()
++        Challenge.objects.filter(pk=ch.pk).update(last_activity_at=timezone.now() - timedelta(days=29))
++        self.client.force_login(make_student())
++        self.client.post(reverse("challenges:apply", args=[ch.pk]), {"proposal": "Lo hacemos"})
++        ch.refresh_from_db()
++        self.assertGreater(ch.last_activity_at, timezone.now() - timedelta(minutes=1))
++
++
++class ChatEnVivoTests(TestCase):
++    """Puntos 3, 9 y 10."""
++
++    def setUp(self):
++        base_data()
++        self.student = make_student()
++        self.co = make_company(premium=True)
++        self.conv = Conversation.objects.create(company=self.co, student=self.student, subject="Hola")
++        self.url = reverse("messaging:conversation", args=[self.conv.pk])
++        self.poll = reverse("messaging:poll", args=[self.conv.pk])
++        self.ajax = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
++
++    def test_enviar_sin_recargar_y_recibir_por_polling(self):
++        self.client.force_login(self.co)
++        r = self.client.post(self.url, {"body": "¿Platicamos?"}, **self.ajax)
++        self.assertEqual(r.status_code, 200)
++        data = r.json()
++        self.assertTrue(data["ok"])
++        self.assertTrue(data["message"]["mine"])
++        # El estudiante lo recibe al consultar mensajes nuevos
++        self.client.force_login(self.student)
++        r = self.client.get(self.poll, {"despues": 0})
++        msgs = r.json()["messages"]
++        self.assertEqual(len(msgs), 1)
++        self.assertFalse(msgs[0]["mine"])
++        self.assertTrue(Message.objects.get().read)
++        self.assertEqual(self.client.get(self.poll, {"despues": msgs[0]["id"]}).json()["messages"], [])
++
++    def test_polling_solo_para_participantes(self):
++        self.client.force_login(make_student("otro@utectulancingo.edu.mx", "Otro"))
++        self.assertEqual(self.client.get(self.poll).status_code, 403)
++
++    def test_bloquea_lenguaje_inapropiado(self):
++        self.client.force_login(self.student)
++        r = self.client.post(self.url, {"body": "eres un p3nd3jo"}, **self.ajax)
++        self.assertEqual(r.status_code, 400)
++        self.assertIn("lenguaje inapropiado", r.json()["error"])
++        r = self.client.post(self.url, {"body": "qué pinche proyecto"})
++        self.assertContains(r, "lenguaje inapropiado")
++        self.assertFalse(Message.objects.exists())
++
++    def test_filtro_no_bloquea_palabras_normales(self):
++        for text in ["Uso una computadora", "La disputa del contrato", "Me da vergüenza", "Un cono de helado", "Mi perro"]:
++            self.assertEqual(find_bad_words(text), [], text)
++
++    def test_entrevista_exige_lugar_o_enlace(self):
++        self.client.force_login(self.co)
++        when = (timezone.localtime() + timedelta(days=2)).strftime("%Y-%m-%dT%H:%M")
++        url = reverse("messaging:interview_create", args=[self.conv.pk])
++        r = self.client.post(url, {"scheduled_at": when, "duration_minutes": 30, "mode": "video", "location": ""})
++        self.assertIn("location", r.context["form"].errors)
++        r = self.client.post(url, {"scheduled_at": when, "duration_minutes": 30, "mode": "video", "location": "sala 3"})
++        self.assertIn("location", r.context["form"].errors)
++        self.client.post(url, {"scheduled_at": when, "duration_minutes": 30, "mode": "video", "location": "https://meet.google.com/abc"})
++        self.assertEqual(Interview.objects.count(), 1)
+diff --git a/core/testutils.py b/core/testutils.py
+index 8f7c044..0347616 100644
+--- a/core/testutils.py
++++ b/core/testutils.py
+@@ -23,13 +23,15 @@ def make_student(email="alumno@utectulancingo.edu.mx", name="Alumno Prueba"):
+     inst = Institution.objects.first()
+     u = User.objects.create_user(email, role=User.Role.STUDENT, email_verified=True)
+     StudentProfile.objects.create(user=u, full_name=name, institution=inst, career=Career.objects.first(), term=4,
+-                                  verified_at=timezone.now())
++                                  verified_at=timezone.now(), headline="Desarrollador web", skills="Python, Django",
++                                  bio="Estudiante de TI.", github_url="https://github.com/alumno")
+     return u
+ 
+ 
+ def make_company(email="empresa@test.com", premium=False, name="Empresa Test"):
+     u = User.objects.create_user(email, PASSWORD, role=User.Role.COMPANY, email_verified=True)
+-    CompanyProfile.objects.create(user=u, name=name)
++    CompanyProfile.objects.create(user=u, name=name, sector="Software", city="Tulancingo", website="https://empresa.test",
++                                  contact_phone="7751234567", description="Empresa de pruebas.")
+     if premium:
+         from subscriptions.utils import activate_plan
+         activate_plan(u, Plan.objects.get(slug="mensual"))
+@@ -41,6 +43,8 @@ def make_project(owner, **kw):
+         owner=owner, title="Proyecto Demo", category=Category.objects.first(), summary="Resumen corto",
+         problem="Problema", objective="Objetivo", justification="Porque sí", technologies="Django, Python",
+         architecture="ARQUITECTURA_SECRETA", repo_url="https://github.com/demo/repo",
++        technical_requirements="Python 3.12", impact_metrics="Reduce 40% el tiempo", documentation="Manual",
++        demo_url="https://demo.test",
+     )
+     data.update(kw)
+     p = Project.objects.create(**data)
+diff --git a/core/validators.py b/core/validators.py
+index 3a605f0..d206e1f 100644
+--- a/core/validators.py
++++ b/core/validators.py
+@@ -32,3 +32,16 @@ PDF_VALIDATORS = [
+     FileExtensionValidator(["pdf"]),
+     MaxFileSizeValidator(settings.NEXO["MAX_DOC_MB"]),
+ ]
++
++
++# Teléfono: 10 dígitos (se permiten espacios, guiones y lada +52).
++PHONE_REGEX = r"^\+?[\d\s-]{10,18}$"
++
++
++def clean_phone(value):
++    """Normaliza un teléfono y valida que tenga entre 10 y 13 dígitos."""
++    value = (value or "").strip()
++    digits = "".join(ch for ch in value if ch.isdigit())
++    if not 10 <= len(digits) <= 13:
++        raise ValidationError("Escribe un teléfono válido de 10 dígitos (ej. 775 123 4567).")
++    return value
+diff --git a/core/views.py b/core/views.py
+index 85604ca..a4f525b 100644
+--- a/core/views.py
++++ b/core/views.py
+@@ -40,6 +40,7 @@ def dashboard(request):
+     user = request.user
+     if user.is_staff and not (user.is_student or user.is_company):
+         return redirect("core:admin_panel")
++    Challenge.archive_inactive()
+     if user.is_student:
+         profile = user.student_profile
+         my_projects = Project.objects.filter(members__student=user, members__status="accepted").distinct()
+@@ -51,7 +52,7 @@ def dashboard(request):
+             "n_saves": SavedProject.objects.filter(project__in=my_projects).count(),
+             "applications": Application.objects.filter(Q(student=user) | Q(team=user)).select_related("challenge").distinct()[:5],
+             "invites": user.memberships.filter(status="pending").select_related("project"),
+-            "challenges": Challenge.objects.filter(status="open", deadline__gte=timezone.localdate()).select_related("company__company_profile")[:4],
++            "challenges": Challenge.objects.filter(status="open", archived_at__isnull=True, deadline__gte=timezone.localdate()).select_related("company__company_profile")[:4],
+             "interviews": Interview.objects.filter(conversation__student=user, scheduled_at__gte=timezone.now()).exclude(status__in=["declined", "cancelled"])[:3],
+             "notifications": user.notifications.all()[:5],
+         }
+diff --git a/docs/DESPLIEGUE.md b/docs/DESPLIEGUE.md
+index 37995d0..a4ee7ee 100644
+--- a/docs/DESPLIEGUE.md
++++ b/docs/DESPLIEGUE.md
+@@ -66,3 +66,15 @@ psql -U postgres nexo < respaldo_2026-12-01.sql
+ ```
+ 
+ Respalda también la carpeta `media/` (fotos, videos y PDFs).
++
++## Tarea diaria: archivar retos inactivos
++
++Los retos sin actividad (edición, postulación o revisión) durante 30 días se ocultan del tablón y se archivan.
++La plataforma lo revisa sola cada vez que alguien abre el tablón, el inicio o «Mis retos», pero en producción
++conviene programarlo una vez al día:
++
++```bash
++python manage.py archivar_retos
++```
++
++(Linux: con `cron`; Windows: con el Programador de tareas.) Los días se ajustan en `NEXO["CHALLENGE_INACTIVE_DAYS"]`.
+diff --git a/messaging/forms.py b/messaging/forms.py
+index 15655fb..50a57cd 100644
+--- a/messaging/forms.py
++++ b/messaging/forms.py
+@@ -2,13 +2,15 @@ from django import forms
+ from django.utils import timezone
+ 
+ from core.forms import BootstrapFormMixin
++from core.moderation import validate_clean_language
+ 
+ from .models import Interview, Message
+ 
+ 
+ class StartConversationForm(BootstrapFormMixin, forms.Form):
+-    subject = forms.CharField(label="Asunto", max_length=150)
+-    body = forms.CharField(label="Mensaje", widget=forms.Textarea(attrs={"rows": 5}), max_length=3000)
++    subject = forms.CharField(label="Asunto", max_length=150, validators=[validate_clean_language])
++    body = forms.CharField(label="Mensaje", widget=forms.Textarea(attrs={"rows": 5}), max_length=3000,
++                           validators=[validate_clean_language])
+ 
+ 
+ class MessageForm(BootstrapFormMixin, forms.ModelForm):
+@@ -18,6 +20,12 @@ class MessageForm(BootstrapFormMixin, forms.ModelForm):
+         labels = {"body": ""}
+         widgets = {"body": forms.Textarea(attrs={"rows": 2, "placeholder": "Escribe un mensaje…"})}
+ 
++    def clean_body(self):
++        body = (self.cleaned_data.get("body") or "").strip()
++        if not body:
++            raise forms.ValidationError("Escribe un mensaje.")
++        return validate_clean_language(body)
++
+ 
+ class InterviewForm(BootstrapFormMixin, forms.ModelForm):
+     class Meta:
+@@ -27,11 +35,25 @@ class InterviewForm(BootstrapFormMixin, forms.ModelForm):
+             "scheduled_at": forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+             "notes": forms.Textarea(attrs={"rows": 3}),
+         }
+-        help_texts = {"location": "Dirección o enlace de Meet/Teams/Zoom."}
++        help_texts = {"location": "Dirección (presencial), enlace de Meet/Teams/Zoom (videollamada) o número (llamada)."}
+ 
+     def __init__(self, *args, **kwargs):
+         super().__init__(*args, **kwargs)
+         self.fields["scheduled_at"].input_formats = ["%Y-%m-%dT%H:%M"]
++        self.fields["location"].required = True
++
++    def clean_location(self):
++        location = (self.cleaned_data.get("location") or "").strip()
++        if not location:
++            raise forms.ValidationError("Indica el lugar o el enlace de la entrevista.")
++        return location
++
++    def clean(self):
++        data = super().clean()
++        mode, location = data.get("mode"), data.get("location", "")
++        if mode == Interview.Mode.VIDEO and location and not location.lower().startswith(("http://", "https://")):
++            self.add_error("location", "Para videollamada pega el enlace completo (https://…).")
++        return data
+ 
+     def clean_scheduled_at(self):
+         value = self.cleaned_data["scheduled_at"]
+@@ -42,4 +64,4 @@ class InterviewForm(BootstrapFormMixin, forms.ModelForm):
+ 
+ class InterviewReplyForm(BootstrapFormMixin, forms.Form):
+     action = forms.ChoiceField(choices=[("accept", "Confirmar"), ("decline", "Rechazar")], widget=forms.HiddenInput)
+-    reply = forms.CharField(label="Mensaje (opcional)", max_length=255, required=False)
++    reply = forms.CharField(label="Mensaje (opcional)", max_length=255, required=False, validators=[validate_clean_language])
+diff --git a/messaging/urls.py b/messaging/urls.py
+index 1e0379f..0f4d2ef 100644
+--- a/messaging/urls.py
++++ b/messaging/urls.py
+@@ -8,6 +8,7 @@ urlpatterns = [
+     path("", views.inbox, name="inbox"),
+     path("contactar/<int:student_id>/", views.start, name="start"),
+     path("<int:pk>/", views.conversation, name="conversation"),
++    path("<int:pk>/nuevos/", views.poll_messages, name="poll"),
+     path("<int:pk>/entrevista/", views.interview_create, name="interview_create"),
+     path("entrevistas/", views.interviews, name="interviews"),
+     path("entrevistas/<int:pk>/responder/", views.interview_reply, name="interview_reply"),
+diff --git a/messaging/views.py b/messaging/views.py
+index d47d3c0..79cc1de 100644
+--- a/messaging/views.py
++++ b/messaging/views.py
+@@ -1,9 +1,11 @@
++from django.conf import settings
+ from django.contrib import messages
+ from django.db.models import Q
++from django.http import JsonResponse
+ from django.shortcuts import get_object_or_404, redirect, render
+ from django.urls import reverse
+ from django.utils import timezone
+-from django.views.decorators.http import require_POST
++from django.views.decorators.http import require_GET, require_POST
+ 
+ from accounts.models import User
+ from core.decorators import member_required, premium_required, student_required
+@@ -16,6 +18,28 @@ from .forms import InterviewForm, InterviewReplyForm, MessageForm, StartConversa
+ from .models import Conversation, Interview, Message
+ 
+ 
++def _is_ajax(request):
++    return request.headers.get("x-requested-with") == "XMLHttpRequest"
++
++
++def _message_json(msg, user):
++    return {
++        "id": msg.pk,
++        "body": msg.body,
++        "mine": msg.sender_id == user.pk,
++        "time": timezone.localtime(msg.created_at).strftime("%d/%m %H:%M"),
++    }
++
++
++def _get_conversation_for(request, pk):
++    conv = get_object_or_404(
++        Conversation.objects.select_related("company__company_profile", "student__student_profile", "project"), pk=pk
++    )
++    if request.user not in (conv.company, conv.student):
++        return None
++    return conv
++
++
+ def _conversations_for(user):
+     if user.is_company:
+         return Conversation.objects.filter(company=user)
+@@ -61,18 +85,20 @@ def start(request, student_id):
+ 
+ @member_required
+ def conversation(request, pk):
+-    conv = get_object_or_404(
+-        Conversation.objects.select_related("company__company_profile", "student__student_profile", "project"), pk=pk
+-    )
+-    user = request.user
+-    if user not in (conv.company, conv.student):
++    conv = _get_conversation_for(request, pk)
++    if conv is None:
++        if _is_ajax(request):
++            return JsonResponse({"ok": False, "error": "No tienes acceso a esta conversación."}, status=403)
+         messages.error(request, "No tienes acceso a esta conversación.")
+         return redirect("messaging:inbox")
++    user = request.user
+     conv.messages.filter(read=False).exclude(sender=user).update(read=True)
+     can_write = user == conv.student or has_premium(user)
+     form = MessageForm(request.POST or None)
+     if request.method == "POST":
+         if not can_write:
++            if _is_ajax(request):
++                return JsonResponse({"ok": False, "error": "Tu suscripción Pro venció. Renueva para seguir escribiendo."}, status=403)
+             messages.error(request, "Tu suscripción Pro venció. Renueva para seguir escribiendo.")
+             return redirect("subscriptions:plans")
+         if form.is_valid():
+@@ -82,17 +108,41 @@ def conversation(request, pk):
+             msg.save()
+             conv.save(update_fields=["updated_at"])
+             other = conv.other(user)
+-            notify(other, "message", f"Nuevo mensaje de {user.display_name}: {conv.subject}", reverse("messaging:conversation", args=[pk]))
++            notify(other, "message", f"Nuevo mensaje de {user.display_name}: {conv.subject}"[:255], reverse("messaging:conversation", args=[pk]))
++            if _is_ajax(request):
++                return JsonResponse({"ok": True, "message": _message_json(msg, user)})
+             return redirect(reverse("messaging:conversation", args=[pk]) + "#fin")
++        if _is_ajax(request):
++            errors = [e for errs in form.errors.values() for e in errs]
++            return JsonResponse({"ok": False, "error": " ".join(errors)}, status=400)
+     student_replied = conv.messages.filter(sender=conv.student).exists()
++    msgs = list(conv.messages.select_related("sender"))
+     return render(request, "messaging/conversation.html", {
+-        "conv": conv, "msgs": conv.messages.select_related("sender"), "form": form, "can_write": can_write,
++        "conv": conv, "msgs": msgs, "form": form, "can_write": can_write,
+         "interviews": conv.interviews.all(), "reply_form": InterviewReplyForm(),
+         "show_contact": user == conv.company and student_replied,
+         "other_user": conv.other(user),
++        "last_id": msgs[-1].pk if msgs else 0,
++        "poll_ms": settings.NEXO["CHAT_POLL_SECONDS"] * 1000,
+     })
+ 
+ 
++@member_required
++@require_GET
++def poll_messages(request, pk):
++    """Chat en vivo: el navegador pregunta cada 3 s si hay mensajes nuevos (después de ?despues=<id>)."""
++    conv = _get_conversation_for(request, pk)
++    if conv is None:
++        return JsonResponse({"ok": False, "error": "No tienes acceso a esta conversación."}, status=403)
++    try:
++        after = int(request.GET.get("despues", 0))
++    except ValueError:
++        after = 0
++    new = list(conv.messages.filter(pk__gt=after).order_by("pk")[:100])
++    conv.messages.filter(pk__in=[m.pk for m in new], read=False).exclude(sender=request.user).update(read=True)
++    return JsonResponse({"ok": True, "messages": [_message_json(m, request.user) for m in new]})
++
++
+ @premium_required
+ def interview_create(request, pk):
+     conv = get_object_or_404(Conversation, pk=pk, company=request.user)
+@@ -126,6 +176,8 @@ def interview_reply(request, pk):
+         notify(interview.conversation.company, "interview", f"{request.user.display_name} {verb} la entrevista del {when:%d/%m/%Y %H:%M}.",
+                reverse("messaging:conversation", args=[interview.conversation_id]))
+         messages.success(request, "Respuesta enviada.")
++    elif not form.is_valid():
++        messages.error(request, " ".join(e for errs in form.errors.values() for e in errs))
+     return redirect("messaging:conversation", pk=interview.conversation_id)
+ 
+ 
+diff --git a/projects/forms.py b/projects/forms.py
+index f3e83ce..0d2b08b 100644
+--- a/projects/forms.py
++++ b/projects/forms.py
+@@ -33,10 +33,25 @@ class ProjectForm(BootstrapFormMixin, forms.ModelForm):
+             "repo_url": "GitHub o GitLab.",
+         }
+ 
++    # Ficha técnica: todos sus campos son obligatorios.
++    TECHNICAL_FIELDS = (
++        "architecture", "technical_requirements", "impact_metrics", "documentation",
++        "documentation_file", "repo_url", "demo_url",
++    )
++
++    accept_originality = forms.BooleanField(
++        label="Declaro que este proyecto es de mi autoría (o de mi equipo) y que no copia trabajo de otras personas.",
++        help_text="Publicar proyectos ajenos es plagio y causa la baja de la cuenta. Consulta los términos de uso.",
++    )
++
+     def __init__(self, *args, editing=False, **kwargs):
+         super().__init__(*args, **kwargs)
+         if editing:
+             self.fields.pop("my_role")
++            self.fields.pop("accept_originality")
++        for name in self.TECHNICAL_FIELDS:
++            self.fields[name].required = True
++        self.fields["documentation_file"].help_text = "PDF de máximo 10 MB."
+ 
+ 
+ class ProjectFilterForm(BootstrapFormMixin, forms.Form):
+diff --git a/projects/tests.py b/projects/tests.py
+index 736fe41..de19fd1 100644
+--- a/projects/tests.py
++++ b/projects/tests.py
+@@ -1,3 +1,4 @@
++from django.core.files.uploadedfile import SimpleUploadedFile
+ from django.test import TestCase
+ from django.urls import reverse
+ 
+@@ -19,6 +20,9 @@ class ProjectTests(TestCase):
+             "title": "Nuevo", "category": self.cat.pk, "status": "prototipo", "summary": "Resumen",
+             "problem": "p", "objective": "o", "justification": "j", "technologies": "Django",
+             "technical_visibility": "premium", "links_visibility": "premium", "is_published": "on", "my_role": "backend",
++            "architecture": "MVT", "technical_requirements": "Python", "impact_metrics": "40%", "documentation": "Manual",
++            "repo_url": "https://github.com/a/b", "demo_url": "https://demo.test", "accept_originality": "on",
++            "documentation_file": SimpleUploadedFile("doc.pdf", b"%PDF-1.4 demo", content_type="application/pdf"),
+         })
+         p = Project.objects.get(title="Nuevo")
+         self.assertRedirects(r, p.get_absolute_url())
+diff --git a/static/js/chat.js b/static/js/chat.js
+new file mode 100644
+index 0000000..1974acb
+--- /dev/null
++++ b/static/js/chat.js
+@@ -0,0 +1,106 @@
++// Chat en vivo: envía sin recargar y revisa mensajes nuevos cada 3 segundos.
++(() => {
++  const chat = document.getElementById("chat");
++  if (!chat) return;
++
++  const pollUrl = chat.dataset.pollUrl;
++  const interval = parseInt(chat.dataset.interval, 10) || 3000;
++  let lastId = parseInt(chat.dataset.lastId, 10) || 0;
++  let polling = false;
++
++  const form = document.getElementById("chat-form");
++  const errorBox = document.getElementById("chat-error");
++  const end = document.getElementById("fin");
++
++  const nearBottom = () => chat.scrollHeight - chat.scrollTop - chat.clientHeight < 120;
++  const scrollDown = () => { chat.scrollTop = chat.scrollHeight; };
++
++  function showError(text) {
++    if (!errorBox) return;
++    errorBox.textContent = text || "";
++    errorBox.classList.toggle("d-none", !text);
++  }
++
++  // Agrega una burbuja (usa textContent para que nadie pueda inyectar HTML).
++  function addMessage(m) {
++    if (chat.querySelector(`[data-msg-id="${m.id}"]`)) return; // ya está en pantalla
++    const wrap = document.createElement("div");
++    wrap.className = "d-flex flex-column " + (m.mine ? "align-items-end" : "align-items-start");
++    wrap.dataset.msgId = m.id;
++    const bubble = document.createElement("div");
++    bubble.className = "bubble " + (m.mine ? "me" : "them");
++    bubble.textContent = m.body;
++    const time = document.createElement("div");
++    time.className = "small text-secondary";
++    time.textContent = m.time;
++    wrap.append(bubble, time);
++    chat.insertBefore(wrap, end);
++    if (m.id > lastId) lastId = m.id;
++  }
++
++  async function poll() {
++    if (polling) return;
++    polling = true;
++    try {
++      const stick = nearBottom();
++      const res = await fetch(`${pollUrl}?despues=${lastId}`, {
++        headers: { "X-Requested-With": "XMLHttpRequest" },
++        credentials: "same-origin",
++      });
++      if (res.ok) {
++        const data = await res.json();
++        (data.messages || []).forEach(addMessage);
++        if (data.messages && data.messages.length && stick) scrollDown();
++      }
++    } catch (e) {
++      /* sin conexión: se reintenta en el siguiente ciclo */
++    } finally {
++      polling = false;
++    }
++  }
++
++  if (form) {
++    const textarea = form.querySelector("textarea");
++    const button = form.querySelector("button");
++
++    form.addEventListener("submit", async (e) => {
++      e.preventDefault();
++      if (!textarea.value.trim()) return;
++      button.disabled = true;
++      showError("");
++      try {
++        const res = await fetch(window.location.pathname, {
++          method: "POST",
++          body: new FormData(form),
++          headers: { "X-Requested-With": "XMLHttpRequest" },
++          credentials: "same-origin",
++        });
++        const data = await res.json();
++        if (data.ok) {
++          addMessage(data.message);
++          textarea.value = "";
++          textarea.dispatchEvent(new Event("input"));
++          scrollDown();
++        } else {
++          showError(data.error || "No se pudo enviar el mensaje.");
++        }
++      } catch (err) {
++        showError("No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.");
++      } finally {
++        button.disabled = false;
++        textarea.focus();
++      }
++    });
++
++    // Enter envía; Shift+Enter hace salto de línea.
++    textarea.addEventListener("keydown", (e) => {
++      if (e.key === "Enter" && !e.shiftKey) {
++        e.preventDefault();
++        form.requestSubmit();
++      }
++    });
++  }
++
++  scrollDown();
++  setInterval(poll, interval);
++})();
+diff --git a/templates/challenges/applications.html b/templates/challenges/applications.html
+index 6647750..1ecbc6b 100644
+--- a/templates/challenges/applications.html
++++ b/templates/challenges/applications.html
+@@ -23,7 +23,12 @@
+     <button name="action" value="reject" class="btn btn-outline-secondary btn-sm">No seleccionar</button>
+   </form>
+   {% elif a.company_note %}<div class="small">Tu mensaje: “{{ a.company_note }}”</div>{% endif %}
+-  {% if is_premium %}<a href="{% url 'messaging:start' a.student.pk %}" class="btn btn-link btn-sm px-0 mt-1"><i class="bi bi-chat-dots"></i> Contactar</a>{% endif %}
++  <div class="d-flex flex-wrap align-items-center gap-3 mt-2">
++    {% if is_premium %}<a href="{% url 'messaging:start' a.student.pk %}" class="btn btn-link btn-sm px-0"><i class="bi bi-chat-dots"></i> Contactar</a>{% endif %}
++    <form method="post" action="{% url 'challenges:remove_application' challenge.pk a.pk %}" class="ms-auto">{% csrf_token %}
++      <button class="btn btn-outline-danger btn-sm" data-confirm="¿Remover a {{ a.student.display_name }} de este reto? Se le notificará y su postulación se eliminará."><i class="bi bi-person-x"></i> Remover postulante</button>
++    </form>
++  </div>
+ </div>
+ {% empty %}<div class="card-nx empty"><i class="bi bi-inbox"></i>Aún no hay postulaciones.</div>{% endfor %}
+ {% endblock %}
+diff --git a/templates/challenges/detail.html b/templates/challenges/detail.html
+index d5d6c4c..525444f 100644
+--- a/templates/challenges/detail.html
++++ b/templates/challenges/detail.html
+@@ -6,7 +6,7 @@
+   <div class="col-lg-8">
+     <div class="card-nx p-4">
+       <div class="d-flex flex-wrap gap-2 mb-2"><span class="badge rounded-pill bg-light text-primary border">{{ challenge.get_modality_display }}</span>
+-        <span class="badge rounded-pill {% if challenge.is_accepting %}bg-success{% else %}bg-secondary{% endif %}">{% if challenge.is_accepting %}Recibiendo postulaciones{% else %}Cerrado{% endif %}</span>
++        <span class="badge rounded-pill {% if challenge.is_accepting %}bg-success{% else %}bg-secondary{% endif %}">{% if challenge.is_archived %}Archivado{% elif challenge.is_accepting %}Recibiendo postulaciones{% else %}Cerrado{% endif %}</span>
+         {% if challenge.is_free %}<span class="badge rounded-pill bg-light text-dark border">Reto gratuito</span>{% endif %}</div>
+       <h1 class="h3">{{ challenge.title }}</h1>
+       <h2 class="h6 text-primary mt-4">Descripción del problema</h2><p style="white-space:pre-line">{{ challenge.description }}</p>
+@@ -24,10 +24,19 @@
+         <li class="mb-1"><i class="bi bi-people text-primary"></i> Equipos de hasta {{ challenge.team_size }} personas</li>
+         <li><i class="bi bi-send text-primary"></i> {{ n_apps }} postulacion{{ n_apps|pluralize:"es" }}</li>
+       </ul>
++      {% if challenge.contact_email or challenge.contact_phone %}
++      <div class="border rounded-3 p-2 small mb-3"><div class="fw-semibold mb-1">Contacto del reto</div>
++        {% if challenge.contact_email %}<div><i class="bi bi-envelope text-primary"></i> <a href="mailto:{{ challenge.contact_email }}">{{ challenge.contact_email }}</a></div>{% endif %}
++        {% if challenge.contact_phone %}<div><i class="bi bi-telephone text-primary"></i> {{ challenge.contact_phone }}</div>{% endif %}
++      </div>{% endif %}
++      {% if is_owner %}
++        {% if challenge.is_archived %}<div class="alert alert-warning small py-2">Archivado el {{ challenge.archived_at|date:"d/m/Y" }} por inactividad. Está oculto del tablón; reactívalo para que vuelva a aparecer.</div>
++        {% elif challenge.status == 'open' %}<div class="small text-secondary mb-2"><i class="bi bi-clock-history"></i> Si no tiene actividad, se archivará el {{ challenge.archives_on|date:"d/m/Y" }}.</div>{% endif %}
++      {% endif %}
+       {% if is_owner %}
+         <a href="{% url 'challenges:applications' challenge.pk %}" class="btn btn-primary w-100 mb-2">Ver postulaciones</a>
+         <div class="d-flex gap-2"><a href="{% url 'challenges:edit' challenge.pk %}" class="btn btn-light btn-sm flex-grow-1">Editar</a>
+-          <form method="post" action="{% url 'challenges:toggle_status' challenge.pk %}" class="flex-grow-1">{% csrf_token %}<button class="btn btn-outline-secondary btn-sm w-100">{% if challenge.status == 'open' %}Cerrar{% else %}Reabrir{% endif %}</button></form></div>
++          <form method="post" action="{% url 'challenges:toggle_status' challenge.pk %}" class="flex-grow-1">{% csrf_token %}<button class="btn btn-outline-secondary btn-sm w-100">{% if challenge.is_archived %}Reactivar{% elif challenge.status == 'open' %}Cerrar{% else %}Reabrir{% endif %}</button></form></div>
+       {% elif user.is_student %}
+         {% if my_application %}
+           <div class="alert alert-light border small mb-0">Ya estás postulado. Estado: <b>{{ my_application.get_status_display }}</b>
+diff --git a/templates/challenges/form.html b/templates/challenges/form.html
+index 62e435f..6daa49d 100644
+--- a/templates/challenges/form.html
++++ b/templates/challenges/form.html
+@@ -11,6 +11,11 @@
+     {% include "partials/_field.html" with field=form.description %}
+     {% include "partials/_field.html" with field=form.objectives %}
+     {% include "partials/_field.html" with field=form.skills_required %}
++    <div class="border rounded-3 p-3 mb-3">
++      <div class="fw-semibold small mb-1">Contacto del reto <span class="text-danger">*</span></div>
++      <p class="small text-secondary mb-2">Obligatorio: escribe un correo, un teléfono o ambos.</p>
++      <div class="row"><div class="col-md-6">{% include "partials/_field.html" with field=form.contact_email %}</div><div class="col-md-6">{% include "partials/_field.html" with field=form.contact_phone %}</div></div>
++    </div>
+     <button class="btn btn-primary px-4">{% if creating %}Publicar reto{% else %}Guardar{% endif %}</button>
+     <a href="{% url 'challenges:mine' %}" class="btn btn-link">Cancelar</a>
+   </form>
+diff --git a/templates/challenges/mine.html b/templates/challenges/mine.html
+index 9da43c6..49ff372 100644
+--- a/templates/challenges/mine.html
++++ b/templates/challenges/mine.html
+@@ -4,13 +4,16 @@
+ <div class="d-flex justify-content-between align-items-center mb-3"><h1 class="h3 mb-0">Mis retos</h1>
+   {% if can_publish %}<a href="{% url 'challenges:create' %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Publicar reto</a>
+   {% else %}<a href="{% url 'subscriptions:plans' %}" class="btn btn-pro"><i class="bi bi-stars"></i> Retos ilimitados con Pro</a>{% endif %}</div>
++<p class="small text-secondary">Los retos sin actividad (ediciones, postulaciones o revisiones) durante 30 días se ocultan del tablón y se archivan. Puedes reactivarlos cuando quieras.</p>
+ <div class="card-nx p-0 overflow-hidden"><div class="table-responsive"><table class="table align-middle mb-0">
+   <thead class="table-light small"><tr><th>Reto</th><th>Modalidad</th><th>Fecha límite</th><th class="text-center">Postulaciones</th><th>Estado</th><th></th></tr></thead><tbody>
+   {% for c in challenges %}<tr>
+     <td><a href="{% url 'challenges:detail' c.pk %}" class="fw-semibold">{{ c.title }}</a>{% if c.is_free %} <span class="badge bg-light text-dark border">Gratis</span>{% endif %}</td>
+     <td class="small">{{ c.get_modality_display }}</td><td class="small">{{ c.deadline|date:"d/m/Y" }}</td>
+     <td class="text-center">{{ c.n_apps }}{% if c.n_pending %} <span class="badge bg-warning text-dark">{{ c.n_pending }} nuevas</span>{% endif %}</td>
+-    <td><span class="badge {% if c.status == 'open' %}bg-success{% else %}bg-secondary{% endif %}">{{ c.get_status_display }}</span></td>
++    <td>{% if c.is_archived %}<span class="badge bg-warning text-dark" title="Oculto del tablón por inactividad">Archivado</span>
++      {% else %}<span class="badge {% if c.status == 'open' %}bg-success{% else %}bg-secondary{% endif %}">{{ c.get_status_display }}</span>
++      {% if c.status == 'open' %}<div class="small text-secondary">Se archiva el {{ c.archives_on|date:"d/m/Y" }} si no hay actividad</div>{% endif %}{% endif %}</td>
+     <td class="text-end"><a href="{% url 'challenges:applications' c.pk %}" class="btn btn-sm btn-outline-primary">Revisar</a></td>
+   </tr>{% empty %}<tr><td colspan="6"><div class="empty"><i class="bi bi-trophy"></i>Aún no publicas retos. ¡El primero es gratis!</div></td></tr>{% endfor %}
+   </tbody></table></div></div>
+diff --git a/templates/core/terms.html b/templates/core/terms.html
+index 9db18bb..a125158 100644
+--- a/templates/core/terms.html
++++ b/templates/core/terms.html
+@@ -7,8 +7,19 @@
+ <h2 class="h6 mt-4">1. Objeto</h2><p>SeedLab. es una plataforma que permite a estudiantes universitarios publicar proyectos académicos y a empresas, reclutadores e inversionistas conocerlos, contactar a sus autores y publicar retos.</p>
+ <h2 class="h6">2. Cuentas</h2><p>Los estudiantes acceden con su correo institucional y deben revalidarlo periódicamente. Las empresas son responsables de la veracidad de sus datos y de mantener segura su contraseña.</p>
+ <h2 class="h6">3. Propiedad intelectual</h2><p>Cada proyecto pertenece a sus autores y, en su caso, a su institución. Publicar en SeedLab. no transfiere derechos. Las empresas no pueden usar, copiar ni explotar el código, la documentación o las ideas de un proyecto sin un acuerdo por escrito con sus autores.</p>
+-<h2 class="h6">4. Confidencialidad</h2><p>La información marcada como «Solo empresas Pro» o «Privada» es confidencial. Antes de compartir información sensible o iniciar un reto, estudiantes y empresas pueden firmar un acuerdo de confidencialidad (NDA) fuera de la plataforma.</p>
+-<h2 class="h6">5. Suscripciones</h2><p>La suscripción Pro se cobra por periodos mensuales o anuales. Al cancelarla se conserva el acceso hasta el fin del periodo pagado. En la versión de demostración los cobros son simulados.</p>
+-<h2 class="h6">6. Conducta</h2><p>Está prohibido publicar contenido falso, ofensivo o que infrinja derechos de terceros, así como usar los datos de contacto para fines distintos a la vinculación profesional.</p>
++<h2 class="h6" id="plagio">4. Originalidad y protección contra plagio</h2>
++<p>Al publicar un proyecto, el estudiante declara que es de su autoría o de su equipo, y que tiene permiso para mostrar cualquier material de terceros que incluya (bibliotecas, imágenes, plantillas), citando su origen.</p>
++<p>Queda prohibido, para estudiantes y empresas:</p>
++<ul>
++  <li>Publicar como propio un proyecto, código, diseño, documentación o idea de otra persona, de la plataforma o de fuera de ella.</li>
++  <li>Copiar, descargar, redistribuir o volver a publicar total o parcialmente el contenido de un proyecto sin autorización por escrito de sus autores.</li>
++  <li>Usar la información de las fichas técnicas, líneas de tiempo, repositorios o demos para desarrollar productos competidores o presentarla como trabajo propio.</li>
++  <li>Hacer ingeniería inversa de un proyecto o usar herramientas automáticas para extraer el contenido de la plataforma.</li>
++</ul>
++<p>SeedLab. guarda la fecha de publicación de cada proyecto y el historial de su línea de tiempo. Estos registros pueden usarse como evidencia de autoría en caso de disputa.</p>
++<p>Cualquier usuario puede reportar un posible plagio al equipo administrador. Tras revisar el caso, el administrador puede ocultar o retirar el contenido, suspender o dar de baja la cuenta responsable y, si se trata de estudiantes, notificar a su institución educativa. Estas medidas no limitan las acciones legales que correspondan a los autores conforme a la Ley Federal del Derecho de Autor.</p>
++<h2 class="h6">5. Confidencialidad</h2><p>La información marcada como «Solo empresas Pro» o «Privada» es confidencial. Antes de compartir información sensible o iniciar un reto, estudiantes y empresas pueden firmar un acuerdo de confidencialidad (NDA) fuera de la plataforma.</p>
++<h2 class="h6">6. Suscripciones</h2><p>La suscripción Pro se cobra por periodos mensuales o anuales. Al cancelarla se conserva el acceso hasta el fin del periodo pagado. En la versión de demostración los cobros son simulados.</p>
++<h2 class="h6">7. Conducta</h2><p>Está prohibido publicar contenido falso, ofensivo o que infrinja derechos de terceros, así como usar los datos de contacto para fines distintos a la vinculación profesional. En el chat no se permite lenguaje inapropiado: los mensajes con groserías o insultos se bloquean automáticamente.</p>
+ </div>
+ {% endblock %}
+diff --git a/templates/messaging/conversation.html b/templates/messaging/conversation.html
+index bb8f3d1..8334d63 100644
+--- a/templates/messaging/conversation.html
++++ b/templates/messaging/conversation.html
+@@ -8,14 +8,17 @@
+       {% include "partials/_user_avatar.html" with u=other_user size="" %}
+       <div class="flex-grow-1"><div class="fw-semibold">{{ other_user.display_name }}</div><div class="small text-secondary">{{ conv.subject }}{% if conv.project %} · <a href="{% url 'projects:detail' conv.project.pk %}">{{ conv.project.title }}</a>{% endif %}</div></div>
+     </div>
+-    <div class="chat p-3 d-flex flex-column gap-2">
+-      {% for m in msgs %}<div class="d-flex flex-column {% if m.sender == user %}align-items-end{% else %}align-items-start{% endif %}">
++    <div class="chat p-3 d-flex flex-column gap-2" id="chat" data-poll-url="{% url 'messaging:poll' conv.pk %}" data-last-id="{{ last_id }}" data-interval="{{ poll_ms }}">
++      {% for m in msgs %}<div class="d-flex flex-column {% if m.sender == user %}align-items-end{% else %}align-items-start{% endif %}" data-msg-id="{{ m.pk }}">
+         <div class="bubble {% if m.sender == user %}me{% else %}them{% endif %}">{{ m.body }}</div>
+         <div class="small text-secondary">{{ m.created_at|date:"d/m H:i" }}</div></div>{% endfor %}
+       <span id="fin"></span>
+     </div>
+     <div class="p-3 border-top">
+-      {% if can_write %}<form method="post" class="d-flex gap-2 align-items-end">{% csrf_token %}<div class="flex-grow-1">{{ form.body }}</div><button class="btn btn-primary"><i class="bi bi-send"></i></button></form>
++      {% if form.body.errors %}<div class="alert alert-danger small py-2 mb-2">{{ form.body.errors|join:" " }}</div>{% endif %}
++      <div id="chat-error" class="alert alert-danger small py-2 mb-2 d-none" role="alert"></div>
++      {% if can_write %}<form method="post" id="chat-form" class="d-flex gap-2 align-items-end">{% csrf_token %}<div class="flex-grow-1">{{ form.body }}</div><button class="btn btn-primary" aria-label="Enviar"><i class="bi bi-send"></i></button></form>
++      <div class="small text-secondary mt-1"><i class="bi bi-broadcast"></i> Chat en vivo · Enter para enviar, Shift+Enter para salto de línea</div>
+       {% else %}<div class="small text-secondary">Tu suscripción Pro venció. <a href="{% url 'subscriptions:plans' %}">Renueva</a> para seguir escribiendo.</div>{% endif %}
+     </div>
+   </div></div>
+@@ -53,3 +56,4 @@
+   </div>
+ </div>
+ {% endblock %}
++{% block extra_js %}{% load static %}<script src="{% static 'js/chat.js' %}"></script>{% endblock %}
+diff --git a/templates/projects/detail.html b/templates/projects/detail.html
+index dfce883..5301898 100644
+--- a/templates/projects/detail.html
++++ b/templates/projects/detail.html
+@@ -105,6 +105,7 @@
+         <div class="small text-secondary"><i class="bi bi-lock"></i> Los comentarios técnicos están disponibles para el equipo del proyecto y empresas Pro.</div>
+       {% endif %}
+     </div>
++    <div class="small text-secondary mt-3"><i class="bi bi-shield-lock"></i> Proyecto protegido: pertenece a sus autores desde el {{ project.created_at|date:"d/m/Y" }}. Copiarlo o publicarlo como propio está prohibido (<a href="{% url 'core:terms' %}#plagio">términos de uso</a>).</div>
+   </div>
+ 
+   {# ---------------- Barra lateral ---------------- #}
+diff --git a/templates/projects/form.html b/templates/projects/form.html
+index 40afbb2..287dd6e 100644
+--- a/templates/projects/form.html
++++ b/templates/projects/form.html
+@@ -24,7 +24,7 @@
+       <div class="row"><div class="col-md-6">{% include "partials/_field.html" with field=form.video_url %}</div><div class="col-md-6">{% include "partials/_field.html" with field=form.video_file %}</div></div>
+     </div>
+     <div class="card-nx p-4 mb-4"><div class="section-title mb-1">4 · Ficha técnica <span class="badge badge-pro rounded-pill">Pro</span></div>
+-      <p class="small text-secondary">Lo que verán las empresas con suscripción (o todos, si así lo decides abajo).</p>
++      <p class="small text-secondary">Lo que verán las empresas con suscripción (o todos, si así lo decides abajo). <b>Todos los campos de la ficha técnica son obligatorios.</b></p>
+       {% include "partials/_field.html" with field=form.architecture %}
+       {% include "partials/_field.html" with field=form.technical_requirements %}
+       {% include "partials/_field.html" with field=form.impact_metrics %}
+@@ -35,6 +35,7 @@
+     <div class="card-nx p-4 mb-4"><div class="section-title mb-3">5 · Privacidad</div>
+       <div class="row"><div class="col-md-6">{% include "partials/_field.html" with field=form.technical_visibility %}</div><div class="col-md-6">{% include "partials/_field.html" with field=form.links_visibility %}</div></div>
+       {% include "partials/_field.html" with field=form.is_published %}
++      {% if form.accept_originality %}<div class="border rounded-3 p-3 bg-light">{% include "partials/_field.html" with field=form.accept_originality %}</div>{% endif %}
+     </div>
+     <div class="d-flex gap-2 mb-5">
+       <button class="btn btn-primary btn-lg px-4">{% if creating %}Publicar{% else %}Guardar cambios{% endif %}</button>
+-- 
+2.43.0
+
